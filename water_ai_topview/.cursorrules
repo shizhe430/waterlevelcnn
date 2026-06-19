@@ -1,0 +1,8 @@
+# Project rules
+
+- Keep the V2 teacher / V3 student pipeline consistent across all related scripts.
+- When making changes, prefer one complete, coordinated update across all related files/scripts rather than only patching a single file; ensure the full affected pipeline stays consistent before finishing.
+- Do not change one preprocessing, dataset, training, or export file in isolation if the change affects the end-to-end workflow.
+- Keep teacher, student, preprocessing, reviewed dataset generation, and export settings aligned before concluding a task.
+- Preserve the existing teacher checkpoint behavior and student deployment path unless the user explicitly requests a change.
+- If a change affects data shape, normalization, masking, or labels, update every dependent script in the same pass.

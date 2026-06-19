@@ -1,0 +1,12 @@
+*.pth
+*.onnx
+*.zip
+*.npy
+*.npz
+__pycache__/
+dataset/
+dataset_train/
+dataset_val/
+processed_*/
+workspace/
+!.claude/
