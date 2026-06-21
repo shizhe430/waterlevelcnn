@@ -69,6 +69,7 @@ AUGMENTATION_DEFAULTS = {
     "brightness_delta": float(os.getenv("AUG_BRIGHTNESS_DELTA", "0.0")),
     "contrast_lower": float(os.getenv("AUG_CONTRAST_LOWER", "1.0")),
     "contrast_upper": float(os.getenv("AUG_CONTRAST_UPPER", "1.0")),
+    "gamma_range": float(os.getenv("AUG_GAMMA_RANGE", "0.0")),
 }
 
 
@@ -128,6 +129,11 @@ def _maybe_augment(gray: np.ndarray) -> np.ndarray:
     if AUGMENTATION_DEFAULTS["contrast_lower"] != 1.0 or AUGMENTATION_DEFAULTS["contrast_upper"] != 1.0:
         alpha = np.random.uniform(AUGMENTATION_DEFAULTS["contrast_lower"], AUGMENTATION_DEFAULTS["contrast_upper"])
         out = np.clip(out.astype(np.float32) * alpha, 0, 255).astype(np.uint8)
+
+    if AUGMENTATION_DEFAULTS["gamma_range"] > 0:
+        g = np.random.uniform(1.0 - AUGMENTATION_DEFAULTS["gamma_range"], 1.0 + AUGMENTATION_DEFAULTS["gamma_range"])
+        g = max(0.4, min(2.5, g))
+        out = np.clip(np.power(out.astype(np.float32) / 255.0, g) * 255.0, 0, 255).astype(np.uint8)
 
     return out
 

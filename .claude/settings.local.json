@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -u water_ai_topview/test_student.py --eval-npy)",
+      "Bash(python -c \"from train import *; print\\('Import OK'\\); print\\(f'aug_bright={AUG_BRIGHTNESS}, aug_contr={AUG_CONTRAST}'\\)\")"
+    ]
+  }
+}
