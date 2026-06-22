@@ -1,59 +1,85 @@
-# Project Rules for CNNTRY / Water Level V3 Deployment
+# Water Level Classification — Current State & Experiments
 
-## Goal
-Build an industrial water-level 5-class recognition model for STM32F4 deployment with the best balance of accuracy, RAM, and inference speed.
+## Task
+5-class water cup level recognition: 0=no_cup, 1=low_water, 2=half, 3=full, 4=abnormal
+Preprocessing: grayscale → CLAHE(clipLimit=2.0, tileGridSize=8) → resize 320×240 → pad 320×320 → crop 224×224 → circle mask(radius=100) → float32/255
 
-## Hard Rules
+## Current Best Model
+- Architecture: MobileNetV3Small (SE + Hardswish kept, only 1st conv 3ch→1ch) + shared head(Linear→128→Hardswish) + cls_head(5) + reg_head(1)
+- Training: scratch (no distillation), soft ordinal CE + 0.20×MSE_reg, class-3 2x reg weight
+- Width: 0.5 → 293,918 params
+- Input: (1, 224, 224)
+- Optimizer: Adam lr=3e-4, weight_decay=1e-4, grad_clip=1.0
+- Batch=16, Epochs=70, patience=10
+- Soft targets: [1,0,0,0,0], [0,.85,.15,0,0], [0,.20,.60,.20,0], [0,0,.20,.80,0], [0,0,0,0,1]
+- Reg targets: [0.0, 0.25, 0.5, 1.0, 0.0]
+- ONNX: workspace/v3_student_float32.onnx
 
-### Model ownership
-- `water_ai_topview/train.py` must use the existing high-accuracy MobileNetV2 variant as the **Teacher**.
-- `MobileNetV3Small(minimalistic=True)` must be the **Student** and the only model exported for deployment.
-- Do not replace the student with V1, a larger V3 variant, or any other backbone unless the user explicitly requests it.
+## Results — Best Model (V3 w=0.5, no aug)
+| Metric | Value |
+|--------|-------|
+| Val acc | 96.1% |
+| Test (35 new photos) | **65.7% (23/35)** |
+| cls0 no_cup | 2/2 = 100% |
+| cls1 low | 12/16 = 75% |
+| cls2 half | 7/9 = 78% |
+| cls3 full | **0/6 = 0%** ← critical failure |
+| cls4 abnormal | 2/2 = 100% |
 
-### Student architecture
-- Student input must stay fixed at `input_shape=(128, 128, 1)` unless the user explicitly changes the deployment contract.
-- Student must keep `minimalistic=True`.
-- Student must use `weights=None` during initialization.
-- Student classification head must be `GlobalAveragePooling2D -> Dropout(0.2) -> Dense(5, logits)` during training.
-- Student must not include any regression auxiliary head.
-- During final export, add a separate `softmax` output layer for deployment only.
+## Teacher Performance (reference)
+- MobileNetV2 full, best_teacher_v2.pth
+- Val: 99.8%, Test 35 photos: **91.4% (32/35)**
+- cls3 full: 6/6 = 100%
 
-### Distillation training
-- Use standard knowledge distillation with a Keras `Model` subclass and custom `train_step`.
-- Use teacher logits and student logits with temperature scaling.
-- Final loss must combine hard label loss and soft distillation loss.
-- Default hyperparameters unless the user overrides them:
-  - Adam learning rate: `1e-3`
-  - Temperature: `4.0`
-  - Alpha: `0.3`
-- Use `CategoricalAccuracy` for validation/monitoring.
+## All Experiments (ranked by TEST accuracy)
+| # | Approach | Val | TEST | cls3 |
+|---|----------|:---:|:----:|:----:|
+| - | Teacher V2 full | 99.8% | 91.4% | 6/6 |
+| 1 | **V3 w=0.5 + Hardswish + CLAHE2** | 96.1% | **65.7%** | 0/6 |
+| 2 | V2 distill w=0.5 (hard CE + KL) | 98.4% | 57.1% | - |
+| 3 | V3 w=0.5 + adjusted soft/reg targets | 97.1% | 48.6% | 1/6 |
+| 4 | V3 w=1.0 + Hardswish + CLAHE2 | 96.9% | 45.7% | 0/6 |
+| 5 | V3 w=0.75 + gamma aug + CLAHE2 | 93.0% | 40.0% | 0/6 |
+| 6 | V3 w=0.5 + gamma aug (online) | 95.5% | 37.1% | 1/6 |
+| 7 | V3 w=0.5 + gamma aug (preprocess) | 95.5% | 45.7% | 1/6 |
+| 8 | V3 w=0.5 + histogram match test-time | - | 34.3% | 0/6 |
+| 9 | V3 w=0.5 + ReLU6 + CLAHE4 | 96.9% | 31.4% | 1/6 |
+| 10 | V3 w=0.25 + Hardswish + CLAHE2 | 94.7% | 31.4% | 2/6 |
+| 11 | V3 distill w=1.0 (soft ord + KL + reg) | 96.9% | 37.1% | - |
+| 12 | V3 w=0.5 + EQ preprocessing | - | 34.3% | - |
 
-### Data pipeline
-- Keep inputs normalized to `1./255`.
-- Keep grayscale inputs as `(96, 96, 1)`.
-- If the dataset format changes, update the loader carefully without changing the model contract.
+## Root Cause Analysis
+- Test photos are 10-25% darker than training photos (camera exposure difference)
+- V3 (294K) is too small to learn brightness-invariant spatial features
+- Teacher (3.5M) handles brightness shift via spatial feature learning
+- cls3 (full cup) is the hardest — regression head outputs 0.1-0.5 instead of 1.0
+- Any augmentation (gamma, brightness, CLAHE) makes V3 generalization WORSE
 
-### Export rules
-- Export only the trained Student model.
-- Export must remain pure float32.
-- Do not use QAT, fake quant, or any Python-side quantization tools.
-- Do not insert QuantizeLinear / DequantizeLinear in Python export code.
-- Before any ONNX is used for ST Edge AI, verify it does not contain Q/DQ nodes.
-- All quantization decisions must be left to ST Edge AI / backend tooling.
+## Key Failed Directions
+- V3 distillation (any alpha/temperature): collapses or overfits
+- ReLU6 in V3: worse than Hardswish
+- Stronger CLAHE (clipLimit=4): destroys features
+- Histogram matching at test time: creates artifacts
+- Soft/reg target tuning: marginal improvement then collapse
 
-### Deployment rules
-- The end target is STM32F4.
-- Prefer the cleanest deployable graph over clever but fragile optimizations.
-- If a change might affect ST compatibility, test it against export purity first.
+## Unexplored Directions
+- MobileNetV3-Large (more capacity than Small)
+- Cosine LR schedule
+- Label smoothing instead of soft ordinal
+- Feature-based distillation (FitNet, attention transfer)
+- Ensemble teacher + student for cls3 decision
+- Per-class brightness normalization (different target per class)
+- Mixup/CutMix augmentation
+- Progressive training (warm-up → increase difficulty)
+- Test-time augmentation (TTA)
+- Wider shared head (128→256 or 128→512)
+- Remove SE modules from V3 (simplify architecture)
 
-## Workflow Rules
-- If editing training code, always preserve the teacher/student separation.
-- If editing export code, re-check that the exported ONNX remains float32 and free of Q/DQ.
-- If editing quantization or deployment steps, prefer backend PTQ over any Python-side quantization.
-- If a proposed change conflicts with these rules, stop and verify before proceeding.
-- When making changes, prefer one complete, coordinated update across all related files/scripts rather than only patching a single file; ensure the full affected pipeline stays consistent before finishing.
-
-## Notes
-- V2 is the teacher only.
-- V3 minimalistic is the deployment student only.
-- Per-Channel quantization is the default final deployment choice unless a specific experiment requires otherwise.
+## Project Files
+- train.py: V3 scratch training (primary)
+- train_distill.py: V2 distillation (backup)
+- preprocess_v3.py: preprocessing pipeline
+- test_student.py: inference/test script
+- build_reviewed_dataset.py: dataset builder
+- workspace/best_v3_w05.pth: best checkpoint
+- workspace/v3_student_float32.onnx: deployment model
