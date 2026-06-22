@@ -90,7 +90,11 @@ def compute_class_weights(dataset: Dataset) -> torch.Tensor:
 
 # ---------------------------
 class FullV3Student(nn.Module):
-    """完整 MobileNetV3Small：保留 SE + Hardswish，仅首层 conv 适配灰度。"""
+    """MobileNetV3Small：保留 SE + Hardswish，仅首层 conv 适配灰度。
+
+    no-SE 实验证明 SE 导致 class 3 过拟合（3/6 vs 0/6），但去 SE 损害 class 1/2。
+    折中：保留 SE，靠更高的 weight_decay 抑制 SE 过拟合。
+    """
 
     def __init__(self, num_classes: int = NUM_CLASSES, width_mult: float = 1.0):
         super().__init__()
@@ -107,7 +111,8 @@ class FullV3Student(nn.Module):
             new_conv.weight.copy_(first_conv.weight.mean(dim=1, keepdim=True))
         base.features[0][0] = new_conv
 
-        # 完整 V3 分类头 + 回归头
+        # 保留所有 SE 模块
+
         last_ch = base.classifier[0].in_features
         self.feat = base.features
         self.pool = base.avgpool
