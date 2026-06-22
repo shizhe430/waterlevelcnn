@@ -54,6 +54,7 @@ PREVIEW_PATH = "processed_preview_v3"
 PREPROCESS_ENHANCE_MODE = os.getenv("PREPROCESS_ENHANCE_MODE", "clahe").lower()
 CLAHE_CLIP_LIMIT = float(os.getenv("CLAHE_CLIP_LIMIT", "2.0"))
 CLAHE_TILE_GRID_SIZE = int(os.getenv("CLAHE_TILE_GRID_SIZE", "8"))
+NORMALIZE_TARGET = float(os.getenv("NORMALIZE_TARGET", "0.0"))  # 0=off, e.g. 0.55=normalize to 0.55
 
 CLASS_NAMES = ["0", "1", "2", "3", "4"]
 LEGACY_CLASS_NAMES = [
@@ -241,7 +242,9 @@ def batch_preprocess(
                 if file.suffix.lower() not in {".jpg", ".jpeg", ".png", ".bmp", ".webp"}:
                     continue
 
-                img = preprocess_image(file, augment=augment and split_name == "train")
+                norm_target = NORMALIZE_TARGET if NORMALIZE_TARGET > 0 else None
+                img = preprocess_image(file, augment=augment and split_name == "train",
+                                       normalize_brightness=norm_target)
                 if img is None:
                     continue
 
