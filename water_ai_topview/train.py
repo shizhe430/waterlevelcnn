@@ -27,7 +27,7 @@ LEARNING_RATE = float(os.getenv("LEARNING_RATE", "3e-4"))
 WEIGHT_DECAY = float(os.getenv("WEIGHT_DECAY", "1e-4"))
 GRAD_CLIP_NORM = float(os.getenv("GRAD_CLIP_NORM", "1.0"))
 WIDTH_MULT = float(os.getenv("WIDTH_MULT", "1.0"))
-REG_LOSS_WEIGHT = float(os.getenv("REG_LOSS_WEIGHT", "0.20"))
+REG_LOSS_WEIGHT = float(os.getenv("REG_LOSS_WEIGHT", "0.35"))
 SEED = int(os.getenv("SEED", "42"))
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -90,28 +90,17 @@ def compute_class_weights(dataset: Dataset) -> torch.Tensor:
 
 # ---------------------------
 class FullV3Student(nn.Module):
-    """MobileNetV3Small：保留 SE + Hardswish，仅首层 conv 适配灰度。
+    """MobileNetV3Small + ImageNet 预训练 + 3ch 灰度复制。
 
-    no-SE 实验证明 SE 导致 class 3 过拟合（3/6 vs 0/6），但去 SE 损害 class 1/2。
-    折中：保留 SE，靠更高的 weight_decay 抑制 SE 过拟合。
+    用预训练权重替代随机初始化，3ch 灰度复制避免首层信息损失。
+    ImageNet 特征（边缘、纹理）泛化能力远超随机初始化。
     """
 
     def __init__(self, num_classes: int = NUM_CLASSES, width_mult: float = 1.0):
         super().__init__()
-        base = models.mobilenet_v3_small(weights=None, width_mult=width_mult)
-
-        # 首层 3ch → 1ch 灰度适配
-        first_conv = base.features[0][0]
-        new_conv = nn.Conv2d(1, first_conv.out_channels,
-                             kernel_size=first_conv.kernel_size,
-                             stride=first_conv.stride,
-                             padding=first_conv.padding,
-                             bias=False)
-        with torch.no_grad():
-            new_conv.weight.copy_(first_conv.weight.mean(dim=1, keepdim=True))
-        base.features[0][0] = new_conv
-
-        # 保留所有 SE 模块
+        base = models.mobilenet_v3_small(
+            weights=models.MobileNet_V3_Small_Weights.IMAGENET1K_V1,
+            width_mult=width_mult)
 
         last_ch = base.classifier[0].in_features
         self.feat = base.features
@@ -126,6 +115,8 @@ class FullV3Student(nn.Module):
         self.reg_head = nn.Linear(128, 1)
 
     def forward(self, x):
+        # x: (B, 1, H, W) → duplicate to (B, 3, H, W) for pretrained 3ch input
+        x = x.repeat(1, 3, 1, 1)
         x = self.feat(x)
         x = self.pool(x)
         x = self.shared(x)
@@ -156,7 +147,7 @@ def train_one_epoch(model, loader, optimizer):
         reg_target = REG_TARGETS[y].to(DEVICE)
         reg_err = (reg - reg_target) ** 2
         cls3_mask = (y == 3).float().to(DEVICE)
-        reg_weight = 1.0 + cls3_mask  # class 3 gets 2x weight
+        reg_weight = 1.0 + 2.0 * cls3_mask  # class 3 gets 3x weight
         loss_reg = (reg_weight * reg_err).mean()
 
         loss = loss_cls + REG_LOSS_WEIGHT * loss_reg
