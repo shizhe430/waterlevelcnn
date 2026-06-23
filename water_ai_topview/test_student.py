@@ -58,21 +58,23 @@ IMG_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 # ---------------------------------------------------------------------------
 def load_student(checkpoint_path: str = "workspace/best_student_v3.pth",
                  width_mult: float = 0.5) -> Optional[torch.nn.Module]:
-    from train import MobileNetV2Student, NUM_CLASSES
+    from train import FullV3Student, NUM_CLASSES
 
     ckpt = Path(checkpoint_path)
     if not ckpt.exists():
         print(f"[ERROR] checkpoint not found: {ckpt}")
         return None
 
-    student = MobileNetV2Student(num_classes=NUM_CLASSES, width_mult=width_mult)
+    student = FullV3Student(num_classes=NUM_CLASSES, width_mult=width_mult)
     obj = torch.load(ckpt, map_location="cpu")
-    if isinstance(obj, dict) and "student_state_dict" in obj:
-        student.load_state_dict(obj["student_state_dict"])
+    if isinstance(obj, dict):
+        for key in ("state_dict", "student_state_dict", "model"):
+            if key in obj and isinstance(obj[key], dict):
+                student.load_state_dict(obj[key])
+                break
+        else:
+            student.load_state_dict(obj)
         info = f"epoch={obj.get('epoch','?')}, val_acc={obj.get('val_acc','?')}"
-    elif isinstance(obj, dict):
-        student.load_state_dict(obj)
-        info = "raw state_dict"
     else:
         student.load_state_dict(obj)
         info = "direct"
@@ -97,7 +99,8 @@ def predict_one(model: torch.nn.Module, image_path: str,
 
     with torch.no_grad():
         t = torch.tensor(img, dtype=torch.float32).unsqueeze(0).unsqueeze(0)
-        logits = model(t)
+        output = model(t)
+        logits = output[0] if isinstance(output, tuple) else output
         prob = torch.softmax(logits, dim=1)
 
     top3_prob, top3_idx = torch.topk(prob, k=3, dim=1)
@@ -303,8 +306,8 @@ def main():
     parser.add_argument("--save-preview", action="store_true", help="save preprocessed image to workspace/test_previews/")
     parser.add_argument("--normalize", type=float, default=None,
                         help="normalize brightness to target value (e.g. 0.39 to match training data)")
-    parser.add_argument("--model", type=str, default="workspace/best_student_v3.pth", help="checkpoint path")
-    parser.add_argument("--width-mult", type=float, default=0.5, help="width multiplier (must match training)")
+    parser.add_argument("--model", type=str, default="workspace/best_v3_full.pth", help="checkpoint path")
+    parser.add_argument("--width-mult", type=float, default=1.0, help="width multiplier (must match training)")
     args = parser.parse_args()
 
     model = load_student(args.model, width_mult=args.width_mult)
