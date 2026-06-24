@@ -1,32 +1,32 @@
-# Water Level Classification — Final Model & Engineering History
+# 水杯水位分类 — 最终模型与工程历史记录
 
-## Task
-5-class: 0=no_cup, 1=low, 2=half, 3=full, 4=abnormal.
-Deploy target: cup-full auto-stop + half-full auto-stop.
+## 任务说明
+5 分类：0=无杯, 1=低水位, 2=半杯, 3=满杯, 4=异常
+部署目标：满杯自动停止 + 半杯自动停止
 
-## Final Model (V3 Pretrained) ★
-| Item | Value |
-|------|-------|
-| Architecture | MobileNetV3Small (SE + Hardswish), ImageNet pretrained |
-| Input | 3ch (grayscale duplicated), 224×224, float32/255 |
-| Head | shared(576→128 Hardswish Dropout0.2) + cls(5) + reg(1) |
-| Params | 1,001,638 (w=1.0) |
-| Training | scratch, soft ordinal CE + 0.20×MSE_reg, cls3=2x reg weight |
-| Optimizer | Adam lr=3e-4, wd=1e-4, grad_clip=1.0, batch=16, epochs=70 |
-| Soft targets | [1,0,0,0,0], [0,.85,.15,0,0], [0,.20,.60,.20,0], [0,0,.20,.80,0], [0,0,0,0,1] |
-| Reg targets | [0.0, 0.25, 0.5, 1.0, 0.0] |
+## 最终模型 (V3 预训练) ★
+| 项目 | 数值 |
+|------|------|
+| 架构 | MobileNetV3Small (SE + Hardswish), ImageNet 预训练 |
+| 输入 | 3ch (灰度复制), 224×224, float32/255 |
+| 头部 | shared(576→128 Hardswish Dropout0.2) + cls(5) + reg(1) |
+| 参数量 | 1,001,638 (w=1.0) |
+| 训练 | 从头训练, soft ordinal CE + 0.20×MSE_reg, cls3=2x reg weight |
+| 优化器 | Adam lr=3e-4, wd=1e-4, grad_clip=1.0, batch=16, epochs=70 |
+| 软标签 | [1,0,0,0,0], [0,.85,.15,0,0], [0,.20,.60,.20,0], [0,0,.20,.80,0], [0,0,0,0,1] |
+| 回归目标 | [0.0, 0.25, 0.5, 1.0, 0.0] |
 
-| Metric | Value |
+| 指标 | 数值 |
 |--------|-------|
-| Val acc | **99.4%** |
-| Test (35 new photos) | **85.7% (30/35)** |
-| cls0 no_cup | 2/2 = 100% |
-| cls1 low | 13/16 = 81.3% |
-| cls2 half | 7/9 = 77.8% |
-| cls3 full | **6/6 = 100%** ← critical fix |
-| cls4 abnormal | 2/2 = 100% |
+| 验证集准确率 | **99.4%** |
+| 测试集 (35张新照片) | **85.7% (30/35)** |
+| cls0 无杯 | 2/2 = 100% |
+| cls1 低水位 | 13/16 = 81.3% |
+| cls2 半杯 | 7/9 = 77.8% |
+| cls3 满杯 | **6/6 = 100%** ← 关键修复 |
+| cls4 异常 | 2/2 = 100% |
 
-## Training Command
+## 训练命令
 ```bash
 cd water_ai_topview
 python preprocess_v3.py
@@ -36,34 +36,92 @@ python train.py
 # ONNX: workspace/v3_full_float32.onnx
 ```
 
-## Cup-Full Auto-Stop Strategy
-- Primary: classification → class 3
-- Backup: regression → reg > 0.7 (reg values for class 3: 0.76-0.96)
-- Half-full: classification → class 2 (77.8% accurate)
+## 满杯自动停止策略
+- 主方案：分类 → class 3
+- 备用方案：回归 → reg > 0.7 (class 3 的 reg 值范围: 0.76-0.96)
+- 半杯满：分类 → class 2 (准确率 77.8%)
 
-## Key Breakthrough: ImageNet Pretraining
-- Before: random init, brightness-dependent, cls3=0% on new photos
-- After: ImageNet pretrained features, brightness-invariant, cls3=100%
-- Pretrained edge/texture features solve the brightness shift problem
-- No augmentation needed — pretrained features already robust
+## 关键突破：ImageNet 预训练
+- 之前：随机初始化，依赖亮度，cls3 在新照片上 0%
+- 之后：ImageNet 预训练特征，亮度不变性，cls3 = 100%
+- 预训练的边缘/纹理特征解决了亮度漂移问题
+- 不需要数据增强 — 预训练特征已经足够鲁棒
 
-## Engineering History (17 experiments, all excluded)
-- V3 distillation (any alpha/T): collapses
-- Any augmentation (gamma/brightness/contrast): hurts V3
-- ReLU6 in V3: worse than Hardswish
-- Stronger CLAHE: destroys features
-- Histogram matching: artifacts
-- EQ preprocessing: destroys brightness discriminative
-- Remove SE: fixes cls3 but destroys cls1/2
-- Partial SE removal: no benefit
-- Increased reg weight: trades cls1/2 for cls3
-- Brightness normalization: no improvement
-- V2 student: too big for deployment
-- V3 w=0.25/0.35: too small
+## 新模型：V3 ReLU6 + 禁用 SE (部署优化版)
+| 项目 | 数值 |
+|------|------|
+| 架构 | MobileNetV3Small (SE 禁用, Hardswish→ReLU6) |
+| 输入 | 1ch (灰度), 224×224, float32/255 |
+| 头部 | shared(576→128 ReLU6 Dropout0.2) + cls(5) + reg(1) |
+| 参数量 | 1,001,350 (w=1.0) |
+| 训练 | 从 best_v3_full.pth 微调, lr=1e-4, 30 epochs, patience=8 |
+| Checkpoint | workspace/best_v3_full_relu6.pth |
+| ONNX | workspace/v3_full_relu6_no_se_float32.onnx |
 
-## Files
-- train.py: V3 pretrained training (primary)
-- preprocess_v3.py: preprocessing pipeline
-- test_student.py: inference script
-- workspace/best_v3_full.pth: best checkpoint
-- workspace/v3_full_float32.onnx: deployment model
+| 指标 | 数值 |
+|--------|-------|
+| 验证集准确率 | **99.38%** (与原模型一致) |
+| 测试集 (35张新照片) | **85.7% (30/35)** — 与原模型完全一致 |
+| cls0 无杯 | 2/2 = 100% |
+| cls1 低水位 | 13/16 = 81.3% |
+| cls2 半杯 | 7/9 = 77.8% |
+| cls3 满杯 | 6/6 = 100% |
+| cls4 异常 | 2/2 = 100% |
+
+| 模型 | 参数量 | 测试准确率 | ST 推理时间 |
+|-------|--------|----------|-------------------|
+| 原版 (SE+Hardswish) | 1,001,638 | 85.7% | 168ms (float32, SE 启用) |
+| ReLU6+NoSE (w=1.0) | 1,001,350 | 85.7% | **168ms** (仍然一样！) |
+| ReLU6+NoSE (w=0.5) | 293,918 | 40.0% | — (精度崩溃) |
+| Stock (96×96, TF) | ~911K | — | ~30ms |
+
+### 为什么 ReLU6+NoSE 仍然是 168ms
+- **根本原因不是 SE 或 Hardswish，而是输入分辨率**：224×224 vs stock 96×96 = 5.44 倍面积
+- 即使禁用 SE 和使用 ReLU6，模型在 224×224 下仍有 ~51M MACC
+- ST Edge AI INT8 量化后，每个 Conv 层之间都有 Q/DQ 桥接（逐通道量化 + ReLU6 数学限制）
+- 残差分支 (Add) 也需要 Q/DQ 桥接
+- 结论：**分辨率是瓶颈，不是激活函数或 SE**
+
+### width_mult=0.5 失败
+- w=0.5 在新照片上准确率仅 40%
+- 通道太少，特征不足以区分 5 类水位 — ImageNet 预训练权重在 0.5 宽度下无法很好迁移
+- **不要使用 w=0.5**
+
+## 工程历史 (17 次实验，均排除)
+- V3 知识蒸馏 (任意 alpha/T)：模型坍塌
+- 任何数据增强 (gamma/亮度/对比度)：损害 V3 精度
+- ReLU6 替换 Hardswish：微调前更差（微调后精度一致）
+- 更强的 CLAHE：破坏特征
+- 直方图匹配：产生伪影
+- EQ 预处理：破坏亮度判别力
+- 移除 SE：修复 cls3 但摧毁 cls1/2（微调前）
+- 部分 SE 移除：无收益
+- 增加回归权重：用 cls1/2 换取 cls3
+- 亮度归一化：无改善
+- V2 student：太大不适合部署
+- V3 w=0.25/0.35：太小
+- **w=0.5**：准确率跌至 40%
+- **TFLite**：不可行 (TF 2.16 MLIR 转换在 Windows 上出错，管线太复杂)
+
+## 待解决问题
+1. **推理时间仍然太慢 (168ms)** — 需要降到 50ms 以下
+   - 分辨率 224×224 是 stock 模型 96×96 的 5.44 倍
+   - 方案选项：(a) 降低分辨率到 112×112 或 96×96, (b) 换 ShuffleNetV2/EfficientNet-Lite, (c) 自定义小型 CNN
+   - 必须保持 ≥85% 测试集准确率
+2. **INT8 量化中的 Q/DQ 开销** — 每个 Conv 层都有 QuantizeLinear/DequantizeLinear 桥接
+   - 逐通道量化 + ReLU6 需要浮点中间态（数学上不可避免）
+   - 残差 Add 分支也会强制产生 Q/DQ 桥接
+3. **Class 1↔2 混淆** — 低水位和半杯仍有误判 (5/16 class1, 2/9 class2)
+   - 语义相似导致难以区分；可能需要更多训练数据或注意力机制
+
+## 关键文件
+- train.py: V3 预训练主训练脚本
+- train_v3_full_relu6.py: ReLU6 微调训练脚本
+- export_v3_full_relu6_no_se.py: 导出 ReLU6+NoSE ONNX
+- preprocess_v3.py: 预处理管线 (CLAHE + 320x240→320x320→224x224 裁切 + 圆形遮罩)
+- test_student.py: 推理脚本
+- workspace/best_v3_full.pth: 原版最佳 checkpoint (SE+Hardswish)
+- workspace/v3_full_float32.onnx: 原版部署 ONNX
+- workspace/best_v3_full_relu6.pth: ReLU6 微调 checkpoint
+- workspace/v3_full_relu6_no_se_float32.onnx: ReLU6+NoSE 部署 ONNX
+- workspace/best_v3_full_w05_relu6.pth: w=0.5 checkpoint (40% 准确率 — 勿用)
