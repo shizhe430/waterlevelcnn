@@ -1,8 +1,39 @@
 # Project rules
 
-- Keep the V2 teacher / V3 student pipeline consistent across all related scripts.
+- Keep the V2 teacher / student pipeline consistent across all related scripts.
 - When making changes, prefer one complete, coordinated update across all related files/scripts rather than only patching a single file; ensure the full affected pipeline stays consistent before finishing.
 - Do not change one preprocessing, dataset, training, or export file in isolation if the change affects the end-to-end workflow.
 - Keep teacher, student, preprocessing, reviewed dataset generation, and export settings aligned before concluding a task.
 - Preserve the existing teacher checkpoint behavior and student deployment path unless the user explicitly requests a change.
 - If a change affects data shape, normalization, masking, or labels, update every dependent script in the same pass.
+
+# MCU-friendly student distillation pipeline (2026-06)
+
+## Teacher (unchanged)
+- `best_teacher_v2.pth` — MobileNetV2 backbone, 1ch grayscale, ~98% val acc.
+- Loaded by `TeacherWrapper` in every student training script. Do NOT retrain the teacher.
+
+## Student candidates (V2 teacher distillation, target <100ms INT8 on STM32H7)
+All three students share the same distillation contract:
+- Loss = alpha * soft_ordinal_CE + (1-alpha) * T^2 * KL(teacher||student) + reg_weight * MSE(reg)
+- Same reviewed dataset (`processed_dataset_v3_selected_train/test`).
+- Same gamma online augmentation, soft ordinal labels, regression head.
+
+| Strategy | Script | Architecture | Default width_mult | Key MCU property |
+|----------|--------|--------------|--------------------|------------------|
+| D | `train_distill_v3_w05_relu6.py` | MobileNetV3Small + Hardswish→ReLU6 | 0.5 | ReLU6 可融合; SE 训练保留, 导出禁用 |
+| C | `train_fd_mobilenet.py` | FD-MobileNet (fast downsampling) | 0.25 | 无SE, 无残差, 层数少 |
+| B | `train_simple_cnn.py` | 5×标准3x3 Conv | 1.0 | 无DW/PW切换, 标准conv最调度友好 |
+
+## Critical lesson (DO NOT regress)
+- width_mult=0.5 on V3-Small **without distillation** (e.g. `train_v3_full.py`) collapses generalization.
+- The w=0.5 checkpoint MUST come from a distillation script (`train_distill_v3_w05_relu6.py` or `train_distill_v3.py`), never from scratch training.
+
+## Unified export
+- `export_student.py --arch {v3_relu6,fd_mobilenet,simple_cnn} --se {keep,disable}`
+- Pure float32 ONNX, no QuantizeLinear/DequantizeLinear nodes.
+- Quantization is delegated to ST Edge AI toolchain.
+
+## Benchmark
+- `benchmark_macc.py` compares MACC/params/structure across candidates.
+- MACC is necessary but not sufficient — MCU latency also depends on layer count, SE, DW/PW switching. Always validate on ST Edge AI.
