@@ -1,39 +1,182 @@
-# Project rules
+# Project overview: Water-level classification (top-view, MCU deployment)
 
-- Keep the V2 teacher / student pipeline consistent across all related scripts.
-- When making changes, prefer one complete, coordinated update across all related files/scripts rather than only patching a single file; ensure the full affected pipeline stays consistent before finishing.
-- Do not change one preprocessing, dataset, training, or export file in isolation if the change affects the end-to-end workflow.
-- Keep teacher, student, preprocessing, reviewed dataset generation, and export settings aligned before concluding a task.
-- Preserve the existing teacher checkpoint behavior and student deployment path unless the user explicitly requests a change.
-- If a change affects data shape, normalization, masking, or labels, update every dependent script in the same pass.
+A top-down camera (OV2640) on a water dispenser captures cup images.
+Goal: classify water level into 5 categories: no_cup(0), low_water(1), half(2), full(3), abnormal(4).
+Deployment target: STM32H7 (Cortex-M7 at 480 MHz), INT8 quantized, <100ms inference.
 
-# MCU-friendly student distillation pipeline (2026-06)
+This project has gone through multiple iterations: original WaterCNN → MobileNetV2 teacher
+→ MobileNetV3Small (168ms) → 3 MCU-friendly student strategies with V2 distillation.
 
-## Teacher (unchanged)
-- `best_teacher_v2.pth` — MobileNetV2 backbone, 1ch grayscale, ~98% val acc.
-- Loaded by `TeacherWrapper` in every student training script. Do NOT retrain the teacher.
+==========================================================================
+# All files and their roles
+==========================================================================
 
-## Student candidates (V2 teacher distillation, target <100ms INT8 on STM32H7)
-All three students share the same distillation contract:
-- Loss = alpha * soft_ordinal_CE + (1-alpha) * T^2 * KL(teacher||student) + reg_weight * MSE(reg)
-- Same reviewed dataset (`processed_dataset_v3_selected_train/test`).
-- Same gamma online augmentation, soft ordinal labels, regression head.
+## Preprocessing / Data pipeline
+- `preprocess.py` — Legacy preprocessing. BGR→grayscale→CLAHE→resize→pad→crop→mask→[0,1].
+- `preprocess_v3.py` — Current preprocessing (used by all active training scripts).
+  BGR→gray→CLAHE→320x240→pad 320x320→center crop 224x224→circular mask(r=100)→[0,1].
+  Supports gamma augmentation for training, brightness normalization for deployment.
+- `build_reviewed_dataset.py` — Human-in-the-loop curation. Copies .npy whose PNG preview
+  survives manual deletion. Output: `processed_dataset_v3_selected_train/test`.
+- `export_npz_dataset.py` — Export NPZ dataset for ST Edge AI / ST.AI quantization calibration.
+- `train_brightness_stats.json` — Brightness statistics collected from training set (used by --normalize).
 
-| Strategy | Script | Architecture | Default width_mult | Key MCU property |
-|----------|--------|--------------|--------------------|------------------|
-| D | `train_distill_v3_w05_relu6.py` | MobileNetV3Small + Hardswish→ReLU6 | 0.5 | ReLU6 可融合; SE 训练保留, 导出禁用 |
-| C | `train_fd_mobilenet.py` | FD-MobileNet (fast downsampling) | 0.25 | 无SE, 无残差, 层数少 |
-| B | `train_simple_cnn.py` | 5×标准3x3 Conv | 1.0 | 无DW/PW切换, 标准conv最调度友好 |
+## Original Model (legacy, not actively used)
+- `v2train.py` — Original V2 teacher training script. MobileNetV2 backbone + classification head
+  + regression head. Uses soft ordinal labels + MSE regression. CosineAnnealing LR.
+  Best val_acc ~ unknown (no log saved). Checkpoint: `best_teacher_v2.pth`.
+- `train.py` — Shared module for FullV3Student (MobileNetV3Small, ImageNet pretrained w/ 3ch
+  grayscale duplication). Used by test_student.py and export_v3_onnx.py.
+- `train_scratch.py` — Scratch training for MobileNetV2 student (no teacher, no distillation).
+  Checkpoint: `workspace/best_student_scratch.pth`. Unused in current pipeline.
+- `test_inference.py` — Legacy WaterCNN inference test. Retained for backward compatibility only.
+- `export_onnx.py` — Legacy WaterCNN ONNX export. Do not use.
 
-## Critical lesson (DO NOT regress)
-- width_mult=0.5 on V3-Small **without distillation** (e.g. `train_v3_full.py`) collapses generalization.
-- The w=0.5 checkpoint MUST come from a distillation script (`train_distill_v3_w05_relu6.py` or `train_distill_v3.py`), never from scratch training.
+## V2 Teacher (same for all current pipelines)
+- `best_teacher_v2.pth` — MobileNetV2 backbone, 1ch grayscale (first conv averaged from 3ch),
+  1280→128 shared → cls_head(5) + reg_head(1). ~98% val_acc. Used by `TeacherWrapper`.
+- `check_teacher_v2.py` — Structural integrity check for teacher checkpoint (dummy forward test).
 
-## Unified export
-- `export_student.py --arch {v3_relu6,fd_mobilenet,simple_cnn} --se {keep,disable}`
-- Pure float32 ONNX, no QuantizeLinear/DequantizeLinear nodes.
-- Quantization is delegated to ST Edge AI toolchain.
+## V3-Small experiments (no distillation — the earlier approach that failed for w=0.5)
+- `train_v3_full.py` — MobileNetV3Small from scratch (SE+Hardswish, no teacher distillation).
+  WIDTH_MULT configurable. Uses soft ordinal CE + MSE regression.
+  Best (w=1.0): epoch 6, val_acc=99.38%, checkpoint `best_v3_full.pth`. ← Best overall accuracy.
+  w=0.5 variant produced `best_v3_w05.pth` — **generalization collapsed** because no distillation.
+- `train_orig_backup.py` — Backup of earlier version with ImageNet pretrained weights + 3ch dup.
+- `train_v3_full_relu6.py` — V3Small + Hardswish→ReLU6 fine-tuning (no distillation).
+  Loads pretrained from `best_v3_full.pth`. Best: epoch 4, val_acc=99.38%.
+  Checkpoint: `best_v3_full_relu6.pth`.
+- `train_v3_distill.py` — V3Small + V2 distillation. **NO width_mult param** (hardcoded w=1.0).
+  Best: epoch 16, val_acc=96.91%. Checkpoint: `best_v3_distill.pth`. `train_v3_distill` var.
+- `train_distill_v3.py` — V3Small + V2 distillation. **DOES support WIDTH_MULT** (default 1.0).
+  Has regression head + proper distillation loss. NEVER ran at w=0.5 (no log/checkpoint exists).
+- `export_v3_full_no_se.py` — Export V3 full + SE disabled ONNX (for MCU speed test).
+- `export_v3_full_relu6_no_se.py` — Export V3 ReLU6 + SE disabled ONNX.
+- `export_v3_onnx.py` — Export V3 student ONNX (imports from train.py, which has FullV3Student).
 
-## Benchmark
-- `benchmark_macc.py` compares MACC/params/structure across candidates.
-- MACC is necessary but not sufficient — MCU latency also depends on layer count, SE, DW/PW switching. Always validate on ST Edge AI.
+## MobileNetV2 Student Distillation (the first successful distillation)
+- `train_distill.py` — **MobileNetV2 (NOT V3!)** + V2 distillation. WIDTH_MULT=0.5 default.
+  This is the only real distillation that worked before the new strategies.
+  Best: epoch 16, val_acc=98.35%. Checkpoint: `best_student_v3.pth`.
+  ONNX: `mobilenetv2_student_float32.onnx` (~2.7MB, w=0.5).
+
+## Current MCU-friendly student strategies (all use V2 teacher distillation)
+- `train_distill_v3_w05_relu6.py` — **策略D**: V3-Small w=0.5 + Hardswish→ReLU6 + V2 distillation.
+  Default WIDTH_MULT=0.5. Best val_acc=95.47% (epoch 26). ONNX size: 1.2MB.
+  New photo generalization: **poor** — mode collapse, class 2 dominates.
+- `train_fd_mobilenet.py` — **策略C**: FD-MobileNet (arXiv:1802.03750) + V2 distillation.
+  Fast downsampling, 12 layers. Default WIDTH_MULT=0.25. Best val_acc=97.53% (epoch 30).
+  ONNX size: 414KB. New photo generalization: **poor** — same mode collapse pattern.
+- `train_simple_cnn.py` — **策略B**: 5-layer standard Conv3x3 CNN + V2 distillation.
+  Default WIDTH_MULT=1.0. Best val_acc=88.07% (epoch 6, early stopped at 14).
+  ONNX size: 245KB. New photo generalization: **worst** — underfits severely.
+
+## Test / Benchmark
+- `test_student.py` — Single model inference test. Imports FullV3Student from train.py.
+  Supports single image, folder, eval, npy eval. Default checkpoint: `best_v3_full.pth`.
+- `test_generalize.py` — Multi-model generalization comparison. Uses MODEL_REGISTRY to load
+  any combination of {v3_relu6, fd_mobilenet, simple_cnn, v3_baseline, v2_teacher}.
+  Shows per-model predictions, agreement rate, error samples. **New photos only**.
+- `benchmark_macc.py` — MACC/params/structure benchmark across all architectures.
+  Uses thop if available.
+
+## Diagnostics
+- `diagnose_val.py` — Validation-set diagnostic helper (preprocessing/loading/split checks).
+- `diagnose_training.py` — Training result diagnostics (loss curves, per-class analysis).
+
+## Exports (current)
+- `export_student.py` — Unified ONNX export for all strategies. Args: --arch, --ckpt, --width-mult,
+  --se {keep,disable}. Validates no quant nodes in output. Pure float32 only.
+
+==========================================================================
+# All known problems and diagnostics
+==========================================================================
+
+## P1. Distillation student generalization collapse (CRITICAL — unsolved)
+All three MCU-friendly students achieve good val_acc (88-97.5%) on the reviewed
+validation set, but **fail on new real-world photos**:
+- V2 teacher gets ~91% on new photos
+- All three students show **mode collapse** (class 2 dominates predictions)
+- Confidence is 48-65% across classes (essentially random for ambiguous cases)
+
+**Root cause analysis:**
+1. KL distillation loss decays to <0.02 within 10 epochs — student learns to match
+   teacher's softmax distribution easily, but CE loss stays at ~0.44-0.47 throughout.
+   → **Student absorbs the teacher's "style" (softmax shape) but not the "substance"
+      (decision boundaries).**
+2. The teacher's predictions are highly confident → softmax is very "sharp" →
+   high temperature KL still doesn't provide enough dark knowledge signal.
+3. Small width_mult models lack capacity to learn fine-grained distinctions
+   (especially class 1 vs 2, class 3 vs 4).
+4. The reviewed validation set may be too homogeneous (train/val come from same
+   source with small variations).
+
+**Failed attempts & current state:**
+- V3-Small w=0.5 WITHOUT distillation → generalization collapse (confirmed root cause)
+- V3-Small w=0.5 WITH ReLU6 + distillation → 95.47% val_acc but new photo fail
+- FD-MobileNet w=0.25 + distillation → 97.53% val_acc but same generalization fail
+- SimpleCNN + distillation → 88.07% val_acc, clearly underfits
+
+## P2. KL loss collapse (distillation hyperparameter issue)
+In all three student strategies, KL loss drops to near-zero while CE stays high.
+This is a known signature of "student ignores teacher" — the student learns to
+produce teacher-like softmax shapes via KL, but since the CE gradient dominates,
+the student optimization is primarily driven by hard labels + soft ordinal CE.
+
+**Evidence from logs:**
+- Strategy D: KL=0.01-0.02 from epoch 10 onward, CE stuck at 0.44-0.46
+- Strategy C: Same pattern, KL=0.02-0.03, CE stuck at 0.44-0.46
+- Strategy B: KL=0.07-0.12 (higher but still decaying), CE=0.50-0.57
+
+**Hypothesis:** ALPHA=0.7 (70% CE, 30% KL) is too CE-heavy. Combined with
+temperature T=2 which doesn't soften teacher enough for small students.
+Proposed fix: increase T to 4-6, keep or slightly increase alpha.
+
+## P3. Missing training data diversity
+- Training data comes from a single camera setup (OV2640, fixed position)
+- Augmentation is weak (only gamma, no affine/color/synthetic)
+- Validation set is from the same camera at same conditions
+- Model memorizes camera-specific features rather than water-level features
+- This explains high val_acc but poor generalization
+
+## P4. SimpleCNN underfitting (Strategy B)
+SimpleCNN at 61K params is too simple. val_acc=88.07%, best at epoch 6, then
+diverges. 0.80% early stopping threshold misses better solutions.
+ONNX size 245KB suggests extreme quantization potential but current capacity
+is insufficient.
+
+==========================================================================
+# Key lessons (DO NOT regress)
+==========================================================================
+- width_mult reduction WITHOUT distillation → generalization collapse.
+  ONLY use distillation scripts for width_mult < 1.0.
+- All three MCU-friendly distillation students currently fail generalization.
+  The problem is NOT architecture-specific — it's the distillation setup.
+- V3-Small w=1.0 without distillation (ImageNet pretrained) still achieves
+  99.38% val_acc → this is the accuracy ceiling to match.
+- MobileNetV2 w=0.5 with distillation achieved 98.35% but still ~75M MACC.
+
+==========================================================================
+# Next steps (suggested fixes for P1/P2)
+==========================================================================
+1. Increase distillation temperature T=4-6 (softer teacher → more dark knowledge)
+2. Change alpha to 0.5 or lower (less CE dominance)
+3. Add cosine annealing LR scheduler (better convergence for small models)
+4. Increase WD to 5e-4 and add warmup
+5. Add stronger augmentation: random rotation (±15°), random brightness
+   contrast jitter, gaussian blur
+6. Try feature-level distillation (align intermediate feature maps, not just logits)
+7. Consider increasing student capacity (larger width_mult for better generalization)
+8. Collect more diverse training data from different camera angles/lighting
+
+==========================================================================
+# Pipeline conventions
+==========================================================================
+- V2 teacher: `best_teacher_v2.pth`, loaded by `TeacherWrapper` in all distillation scripts.
+  Do NOT retrain the teacher.
+- All training scripts read npy datasets from `processed_dataset_v3_selected_train/test`.
+- All training scripts use the same gamma online augmentation (AUG_GAMMA=0.3).
+- All training scripts export ONNX at end (float32, no quant nodes).
+- When changing preprocessing/preprocessing-related code, update ALL dependent scripts.
+- Prefer self-contained training scripts (each has its own TeacherWrapper/Dataset)
+  to avoid cross-file dependencies that break silently.
