@@ -191,7 +191,7 @@ class WaterCNNTeacher(nn.Module):
             new_conv.weight.copy_(old_conv.weight.mean(dim=1, keepdim=True))
         backbone.features[0][0] = new_conv
 
-        self.backbone = backbone.features
+        self.feat = backbone.features
         self.pool = nn.AdaptiveAvgPool2d((1, 1))
         self.shared = nn.Sequential(
             nn.Flatten(),
@@ -200,21 +200,22 @@ class WaterCNNTeacher(nn.Module):
             nn.Dropout(p=0.2),
         )
         self.cls_head = nn.Linear(128, NUM_CLASSES)
+        self.reg_head = nn.Linear(128, 1)  # 匹配原始 checkpoint
 
     def forward(self, x):
-        x = self.backbone(x)
+        x = self.feat(x)
         x = self.pool(x)
         x = self.shared(x)
         return self.cls_head(x)
 
     def get_features(self, x):
         """返回 backbone GAP 后的 1280-dim 特征向量 (teacher_dim)。"""
-        x = self.backbone(x)
+        x = self.feat(x)
         x = self.pool(x)
         return x.flatten(1)  # [B, 1280]
 
     def forward_with_features(self, x):
-        x = self.backbone(x)
+        x = self.feat(x)
         x = self.pool(x)
         feat = x.flatten(1)
         shared_out = self.shared(feat)
