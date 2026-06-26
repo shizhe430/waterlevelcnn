@@ -68,11 +68,14 @@ def build_model(arch: str, width_mult: float) -> nn.Module:
     elif arch == "fd_mobilenet":
         from train_fd_mobilenet import FDMobileNet
         return FDMobileNet(num_classes=NUM_CLASSES, width_mult=width_mult)
+    elif arch == "fd_mobilenet_v2":
+        from train_fd_mobilenet_v2 import FDMobileNet
+        return FDMobileNet(num_classes=NUM_CLASSES, width_mult=width_mult)
     elif arch == "simple_cnn":
         from train_simple_cnn import SimpleCNN
         return SimpleCNN(num_classes=NUM_CLASSES, width_mult=width_mult)
     else:
-        raise ValueError(f"Unknown arch: {arch}. Use v3_relu6 | fd_mobilenet | simple_cnn")
+        raise ValueError(f"Unknown arch: {arch}. Use v3_relu6 | fd_mobilenet | fd_mobilenet_v2 | simple_cnn")
 
 
 def load_checkpoint(model: nn.Module, ckpt_path: Path):
@@ -125,7 +128,7 @@ def main():
         description="Export MCU-friendly student ONNX (float32, no quant nodes)."
     )
     parser.add_argument("--arch", required=True,
-                        choices=["v3_relu6", "fd_mobilenet", "simple_cnn"],
+                        choices=["v3_relu6", "fd_mobilenet", "fd_mobilenet_v2", "simple_cnn"],
                         help="Student architecture")
     parser.add_argument("--ckpt", required=True, help="Checkpoint path")
     parser.add_argument("--output", help="Output ONNX path (default: workspace/<arch>.onnx)")
@@ -141,7 +144,7 @@ def main():
 
     # 推断默认 width_mult
     if args.width_mult is None:
-        default_wm = {"v3_relu6": 0.5, "fd_mobilenet": 0.25, "simple_cnn": 1.0}
+        default_wm = {"v3_relu6": 0.5, "fd_mobilenet": 0.25, "fd_mobilenet_v2": 0.35, "simple_cnn": 1.0}
         width_mult = default_wm[args.arch]
         print(f"Using default width_mult={width_mult} for arch={args.arch}")
     else:

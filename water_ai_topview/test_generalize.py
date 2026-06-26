@@ -88,6 +88,12 @@ MODEL_REGISTRY = {
         "width_mult": 0.25,
         "import_spec": ("train_fd_mobilenet", "FDMobileNet"),
     },
+    "fd_mobilenet_v2": {
+        "desc": "FD-MobileNet v2: 特征蒸馏 w=0.35",
+        "ckpt": "workspace/best_fd_mobilenet_v2.pth",
+        "width_mult": 0.35,
+        "import_spec": ("train_fd_mobilenet_v2", "FDMobileNet"),
+    },
     "simple_cnn": {
         "desc": "策略B: SimpleCNN",
         "ckpt": "workspace/best_simple_cnn.pth",
@@ -360,8 +366,8 @@ def main():
     parser.add_argument("--eval", action="store_true",
                         help="eval mode: expect class subfolders (0,1,2,3,4) under --dir")
     parser.add_argument("--models", type=str, default="",
-                        help="comma-separated model names to test (default: v3_relu6,fd_mobilenet,simple_cnn). "
-                             "Options: v3_relu6,fd_mobilenet,simple_cnn,v3_baseline,v2_teacher")
+                        help="comma-separated model names to test (default: v3_relu6,fd_mobilenet,fd_mobilenet_v2,simple_cnn). "
+                             "Options: v3_relu6,fd_mobilenet,fd_mobilenet_v2,simple_cnn,v3_baseline,v2_teacher")
     parser.add_argument("--save-preview", action="store_true", help="save preprocessed image preview")
     parser.add_argument("--normalize", type=float, default=None,
                         help="normalize brightness to target value (e.g. 0.39 to match training)")

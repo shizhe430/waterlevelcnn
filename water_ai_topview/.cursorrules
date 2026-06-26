@@ -63,19 +63,26 @@ This project has gone through multiple iterations: original WaterCNN → MobileN
 ## Current MCU-friendly student strategies (all use V2 teacher distillation)
 - `train_distill_v3_w05_relu6.py` — **策略D**: V3-Small w=0.5 + Hardswish→ReLU6 + V2 distillation.
   Default WIDTH_MULT=0.5. Best val_acc=95.47% (epoch 26). ONNX size: 1.2MB.
-  New photo generalization: **poor** — mode collapse, class 2 dominates.
+  Inference: 100ms (INT8). New photo generalization: **poor**.
 - `train_fd_mobilenet.py` — **策略C**: FD-MobileNet (arXiv:1802.03750) + V2 distillation.
   Fast downsampling, 12 layers. Default WIDTH_MULT=0.25. Best val_acc=97.53% (epoch 30).
-  ONNX size: 414KB. New photo generalization: **poor** — same mode collapse pattern.
+  ONNX size: 414KB. Inference: **45ms** (fastest). New photo generalization: **poor**.
 - `train_simple_cnn.py` — **策略B**: 5-layer standard Conv3x3 CNN + V2 distillation.
   Default WIDTH_MULT=1.0. Best val_acc=88.07% (epoch 6, early stopped at 14).
-  ONNX size: 245KB. New photo generalization: **worst** — underfits severely.
+  ONNX size: 245KB. Inference: **68ms**. New photo generalization: **worst** (underfit).
+- **NEW** `train_fd_mobilenet_v2.py` — **FD-MobileNet v2: 特征蒸馏** (logit + feature alignment).
+  Key improvements:
+  - Feature-level distillation: teacher 1280-dim GAP → proj → student feat → MSE
+  - T=4.0 (softer targets), cosine annealing LR + 5 epoch warmup
+  - Stronger augmentation: gamma + brightness/contrast
+  - width_mult=0.35 (180K params, ~50-70ms estimated)
+  - Status: *training, results pending*
 
 ## Test / Benchmark
 - `test_student.py` — Single model inference test. Imports FullV3Student from train.py.
   Supports single image, folder, eval, npy eval. Default checkpoint: `best_v3_full.pth`.
 - `test_generalize.py` — Multi-model generalization comparison. Uses MODEL_REGISTRY to load
-  any combination of {v3_relu6, fd_mobilenet, simple_cnn, v3_baseline, v2_teacher}.
+  any combination of {v3_relu6, fd_mobilenet, fd_mobilenet_v2, simple_cnn, v3_baseline, v2_teacher}.
   Shows per-model predictions, agreement rate, error samples. **New photos only**.
 - `benchmark_macc.py` — MACC/params/structure benchmark across all architectures.
   Uses thop if available.
@@ -87,29 +94,39 @@ This project has gone through multiple iterations: original WaterCNN → MobileN
 ## Exports (current)
 - `export_student.py` — Unified ONNX export for all strategies. Args: --arch, --ckpt, --width-mult,
   --se {keep,disable}. Validates no quant nodes in output. Pure float32 only.
+  Supported archs: v3_relu6, fd_mobilenet, fd_mobilenet_v2, simple_cnn.
 
 ==========================================================================
 # All known problems and diagnostics
 ==========================================================================
 
-## P1. Distillation student generalization collapse (CRITICAL — unsolved)
-All three MCU-friendly students achieve good val_acc (88-97.5%) on the reviewed
+## P1. Distillation student generalization collapse (CRITICAL — focus on FD-MobileNet v2)
+
+### P1a. Symptoms (from 3 strategies B/C/D)
+All three original MCU-friendly students achieve good val_acc (88-97.5%) on the reviewed
 validation set, but **fail on new real-world photos**:
-- V2 teacher gets ~91% on new photos
+- V2 teacher gets ~91% on new photos (teacher is fine)
 - All three students show **mode collapse** (class 2 dominates predictions)
 - Confidence is 48-65% across classes (essentially random for ambiguous cases)
+- Inference times all meet spec: SimpleCNN=68ms, FD-MobileNet=45ms, V3-Small=100ms
 
-**Root cause analysis:**
-1. KL distillation loss decays to <0.02 within 10 epochs — student learns to match
-   teacher's softmax distribution easily, but CE loss stays at ~0.44-0.47 throughout.
-   → **Student absorbs the teacher's "style" (softmax shape) but not the "substance"
-      (decision boundaries).**
-2. The teacher's predictions are highly confident → softmax is very "sharp" →
-   high temperature KL still doesn't provide enough dark knowledge signal.
-3. Small width_mult models lack capacity to learn fine-grained distinctions
-   (especially class 1 vs 2, class 3 vs 4).
-4. The reviewed validation set may be too homogeneous (train/val come from same
-   source with small variations).
+### P1b. Root cause (#1): No pretrained visual features
+- V3-Small w=1.0 (99.38%, generalizes well): **ImageNet pretrained weights** (via `train_orig_backup.py`)
+- Three new students: ALL start from **random init** (`weights=None`)
+- Small models (61K-294K params) cannot learn robust visual features from scratch on limited data
+- V2 teacher distillation (logit-only) provides softmax targets but not the underlying feature representations
+- → Formula: **Random init + 蒸馏(logit-only) + 小容量 = 泛化失败**
+
+### P1c. Root cause (#2): Logit-only distillation is insufficient
+- KL loss decays to <0.02 within 10 epochs (trivial to match softmax shape)
+- CE loss stays at ~0.44-0.47 throughout training (student can't improve hard boundaries)
+- No feature-level signal: student never sees the teacher's intermediate representations
+- → Solution: **Feature-level distillation** (align intermediate features, not just logits)
+
+### P1d. Attempted fix: FD-MobileNet v2 with feature distillation
+- `train_fd_mobilenet_v2.py`: teacher 1280-dim GAP → projector → student 358-dim → MSE
+- Plus: T=4.0, cosine annealing LR, warmup, brightness aug, w=0.35 (180K params)
+- Status: *training, pending evaluation*
 
 **Failed attempts & current state:**
 - V3-Small w=0.5 WITHOUT distillation → generalization collapse (confirmed root cause)
