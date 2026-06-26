@@ -603,7 +603,7 @@ def main():
 
         cur_lr = optimizer.param_groups[0]["lr"]
         epoch_log = (
-            f"E{e:03d}/{EPOCHS} | "
+            f"E{epoch:03d}/{EPOCHS} | "
             f"trL={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} feat={train_feat:.4f} "
             f"trAcc={train_acc:.4f} | "
             f"valL={val_loss:.4f} valAcc={val_acc:.4f} | "
