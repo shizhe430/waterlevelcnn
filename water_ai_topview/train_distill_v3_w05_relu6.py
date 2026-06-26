@@ -54,6 +54,7 @@ REVIEWED_VAL_ROOT = Path(os.getenv("REVIEWED_VAL_ROOT", "processed_dataset_v3_se
 # Teacher / exports
 TEACHER_CKPT = Path(os.getenv("TEACHER_CKPT", "best_teacher_v2.pth"))
 TEACHER_STATE_KEY = os.getenv("TEACHER_STATE_KEY", "state_dict")
+PRETRAINED_CKPT = Path(os.getenv("PRETRAINED_CKPT", ""))  # 99.38% V3 w=1.0 checkpoint
 STUDENT_CKPT = Path(os.getenv("STUDENT_CKPT", "workspace/best_v3_w05_relu6_distill.pth"))
 STUDENT_ONNX = Path(os.getenv("STUDENT_ONNX", "workspace/v3_w05_relu6_distill_float32.onnx"))
 TRAIN_LOG_TXT = Path(os.getenv("TRAIN_LOG_TXT", "workspace/train_log_v3_w05_relu6_distill.txt"))
@@ -488,6 +489,63 @@ def export_student_onnx(student: nn.Module, onnx_path: Path):
 
 
 # ---------------------------
+# 预训练权重截断加载
+# ---------------------------
+def truncate_state_dict(ckpt_sd: dict, student_sd: dict) -> dict:
+    """将大模型（w=1.0）的 state_dict 截断适配到小模型（w<1.0）。
+
+    规则：
+    - 对每个维度取 min(ckpt_size, student_size)，即自动截断。
+    - 首层 feat.0.0.weight 特殊处理：3ch → 1ch（平均）。
+    - 共享层/分类头不加载（随机初始化）。
+    """
+    result = {}
+    for key, student_tensor in student_sd.items():
+        if key not in ckpt_sd:
+            continue  # 不在 checkpoint 中的 key → 保持随机初始化
+
+        ckpt_tensor = ckpt_sd[key]
+
+        # 首层第一卷积：3ch → 1ch 平均
+        if key == "feat.0.0.weight" and ckpt_tensor.shape[1] == 3 and student_tensor.shape[1] == 1:
+            ckpt_tensor = ckpt_tensor.mean(dim=1, keepdim=True)
+
+        # 截断每个维度（自动处理 conv/BN/linear）
+        if ckpt_tensor.shape != student_tensor.shape:
+            slices = tuple(
+                slice(0, min(c, s))
+                for c, s in zip(ckpt_tensor.shape, student_tensor.shape)
+            )
+            ckpt_tensor = ckpt_tensor[slices].contiguous()
+
+        result[key] = ckpt_tensor.clone()
+    return result
+
+
+def load_pretrained_weights(student: nn.Module, ckpt_path: Path):
+    """从 99.38% V3-Small w=1.0 checkpoint 截断加载预训练权重。"""
+    print(f"[pretrained] Loading from {ckpt_path}")
+    obj = torch.load(ckpt_path, map_location="cpu")
+    if isinstance(obj, dict):
+        ckpt_sd = obj
+        for key in ("student_state_dict", "state_dict", "model"):
+            if key in obj and isinstance(obj[key], dict):
+                ckpt_sd = obj[key]
+                break
+    else:
+        ckpt_sd = obj.state_dict() if hasattr(obj, "state_dict") else {}
+
+    student_sd = student.state_dict()
+    truncated_sd = truncate_state_dict(ckpt_sd, student_sd)
+
+    n_loaded = len(truncated_sd)
+    n_skipped = len(student_sd) - n_loaded
+    print(f"[pretrained] Loaded {n_loaded}/{len(student_sd)} keys "
+          f"(skipped {n_skipped} — shared/cls/reg heads)")
+    student.load_state_dict(truncated_sd, strict=False)
+
+
+# ---------------------------
 # Main
 # ---------------------------
 def main():
@@ -511,6 +569,10 @@ def main():
     n_se = sum(1 for m in student.modules() if "SqueezeExcitation" in type(m).__name__)
     print(f"Student params: {n_params:,} (width_mult={WIDTH_MULT}) "
           f"ReLU6={n_relu6} Hardswish={n_hw} SE={n_se}")
+
+    # 预训练权重加载（如果指定了 PRETRAINED_CKPT）
+    if PRETRAINED_CKPT.exists():
+        load_pretrained_weights(student, PRETRAINED_CKPT)
 
     class_weights = compute_class_weights(train_ds)
     print(f"Class weights: {[f'{w:.3f}' for w in class_weights.tolist()]}")
