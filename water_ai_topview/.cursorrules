@@ -201,8 +201,32 @@ is insufficient.
 ==========================================================================
 # 项目收官总结（2026-06-27）
 ==========================================================================
-最终部署模型：MobileNetV3-Small w=0.5 + ReLU6 + SE disabled
-最终推理时间：72.9ms (INT8, STM32H7 480MHz) ✅ < 100ms
+
+## 最终模型架构（三段式）
+
+### ① 教师模型（蒸馏的知识源，训练时用，部署时不用）
+- 文件：`best_teacher_v2.pth`
+- 架构：MobileNetV2 backbone（1ch灰度输入，首层通道平均适配）
+- 训练方式：ImageNet 预训练 → `v2train.py` 微调水分类
+- 参数量：~2.5M
+- 精度：val_acc=98%+，新照片泛化=91%
+
+### ② 学生初始化（预训练起点，关键）
+- 文件：`best_v3_full.pth`（V3-Small w=1.0，99.38% val_acc）
+- 来源：`train_orig_backup.py`（ImageNet 预训练 + 3ch灰度复制 → 全量微调）
+- 用法：`train_distill_v3_w05_relu6.py` 在训练开始时加载这个 checkpoint，
+  通过 `truncate_state_dict()` 自动截断各层通道数到 w=0.5 尺寸，
+  首层卷积 3ch→1ch 平均×3（方案A，部署零改动）。
+
+### ③ 最终部署模型（蒸馏后的学生）
+- 文件：`workspace/best_v3_w05_pretrained_distill.pth`
+- ONNX：`workspace/v3_w05_pretrained_no_se.onnx`（export_student.py --se disable）
+- 架构：MobileNetV3-Small + Hardswish→ReLU6 + 首层1ch + SE disabled
+- width_mult=0.5，参数量=294K
+- 输入：1×224×224 灰度 float32 [0,1]
+- 输出：logits(5) + reg(1)
+- 推理：72.9ms (INT8, STM32H7 480MHz)
+- 精度：val_acc=99.18%，新照片泛化=71.4%
 
 ## A. 模型变更全过程（时间顺序）
 
