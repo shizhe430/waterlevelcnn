@@ -460,6 +460,14 @@ def main():
     n_conv = sum(1 for m in student.modules() if isinstance(m, nn.Conv2d))
     print(f"Student params: {n_params:,} (width_mult={WIDTH_MULT}) conv_layers={n_conv}")
 
+    # 预训练权重加载（方案A：通道平均，部署零改动）
+    PRETRAINED_CKPT = Path(os.getenv("PRETRAINED_CKPT", "best_teacher_v2.pth"))
+    if PRETRAINED_CKPT.exists():
+        from pretrained_utils import load_mobilenetv2_pretrained
+        _ = load_mobilenetv2_pretrained(student, ckpt_path=PRETRAINED_CKPT)
+    else:
+        print(f"[skip pretrained] {PRETRAINED_CKPT} not found")
+
     class_weights = compute_class_weights(train_ds)
     print(f"Class weights: {[f'{w:.3f}' for w in class_weights.tolist()]}")
 

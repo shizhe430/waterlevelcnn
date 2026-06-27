@@ -42,9 +42,9 @@ from torchvision import models
 IMG_SIZE = 224
 NUM_CLASSES = 5
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", "32"))
-EPOCHS = int(os.getenv("EPOCHS", "120"))
-LEARNING_RATE = float(os.getenv("LEARNING_RATE", "5e-4"))
-MIN_LR = float(os.getenv("MIN_LR", "1e-6"))
+EPOCHS = int(os.getenv("EPOCHS", "60"))                     # 全微调 epoch（Stage 2）
+LEARNING_RATE = float(os.getenv("LEARNING_RATE", "5e-5"))    # 微调小学习率
+MIN_LR = float(os.getenv("MIN_LR", "1e-7"))
 WEIGHT_DECAY = float(os.getenv("WEIGHT_DECAY", "2e-4"))
 GRAD_CLIP_NORM = float(os.getenv("GRAD_CLIP_NORM", "1.0"))
 
@@ -558,6 +558,14 @@ def main():
     sd = student.student_feat_dim
     print(f"Student params={n_params:,} width_mult={WIDTH_MULT} feat_dim={sd}")
 
+    # --- 预训练权重加载（方案A：通道平均，部署零改动） ---
+    PRETRAINED_CKPT = Path(os.getenv("PRETRAINED_CKPT", "best_teacher_v2.pth"))
+    if PRETRAINED_CKPT.exists():
+        from pretrained_utils import load_mobilenetv2_pretrained
+        _ = load_mobilenetv2_pretrained(student, ckpt_path=PRETRAINED_CKPT)
+    else:
+        print(f"[skip pretrained] {PRETRAINED_CKPT} not found")
+
     # --- Projector ---
     projector = FeatureProjector(teacher_dim=1280, student_dim=sd).to(DEVICE)
     n_proj = sum(p.numel() for p in projector.parameters())
@@ -573,64 +581,95 @@ def main():
         temperature=TEMPERATURE, alpha=ALPHA, feat_weight=FEAT_LOSS_WEIGHT,
     ).to(DEVICE)
 
-    # --- Optimizer + Scheduler ---
-    param_groups = [
-        {"params": distiller.student.parameters(), "lr": LEARNING_RATE},
-        {"params": distiller.projector.parameters(), "lr": LEARNING_RATE * 3.0},
-    ]
-    optimizer = torch.optim.Adam(param_groups, weight_decay=WEIGHT_DECAY)
-    scheduler = get_cosine_warmup_scheduler(optimizer, WARMUP_EPOCHS, EPOCHS, MIN_LR)
+    # --- 两阶段微调：Stage1 冻层 + Stage2 全微调 ---
+    from pretrained_utils import freeze_backbone_ratio, unfreeze_all, create_finetune_optimizer
+
+    # 冻结底部 70% 层
+    freeze_backbone_ratio(distiller.student, freeze_ratio=0.7)
+    optimizer = create_finetune_optimizer(
+        distiller.student, lr=5e-5, weight_decay=WEIGHT_DECAY)
+    # 投影器加额外参数组
+    optimizer.add_param_group(
+        {"params": distiller.projector.parameters(), "lr": 1.5e-4})
+    FINETUNE_EPOCHS = int(os.getenv("FINETUNE_EPOCHS", "15"))
+
+    # Stage 1 scheduler（余弦退火，小幅调整）
+    scheduler1 = get_cosine_warmup_scheduler(optimizer, 3, FINETUNE_EPOCHS, 1e-6)
 
     # --- Training loop ---
     best_val_acc, best_epoch = 0.0, 0
     best_conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
-    patience, bad_epochs = 12, 0
+    patience, bad_epochs = 10, 0
     log_lines = []
     REVIEWED_ROOT.mkdir(parents=True, exist_ok=True)
     REVIEWED_VAL_ROOT.mkdir(parents=True, exist_ok=True)
     TRAIN_LOG_TXT.parent.mkdir(parents=True, exist_ok=True)
 
-    for epoch in range(1, EPOCHS + 1):
-        train_loss, train_ce, train_kl, train_feat, train_acc = train_one_epoch(
-            distiller, train_loader, optimizer, scheduler)
-        val_loss, val_acc, conf_mat = evaluate(distiller, val_loader)
+    for phase, ep_max, sched, frozen_note in [
+        ("Stage1: frozen", FINETUNE_EPOCHS, scheduler1, "frozen 70%"),
+        ("Stage2: full", EPOCHS, None, "unfrozen"),
+    ]:
+        if phase.startswith("Stage2"):
+            print(f"\n{'='*60}")
+            print(f"Stage 2: Unfreeze all layers, full fine-tune")
+            print(f"{'='*60}")
+            unfreeze_all(distiller.student)
+            optimizer = create_finetune_optimizer(
+                distiller.student, lr=2e-5, weight_decay=WEIGHT_DECAY)
+            optimizer.add_param_group(
+                {"params": distiller.projector.parameters(), "lr": 6e-5})
+            sched = get_cosine_warmup_scheduler(optimizer, 2, ep_max - FINETUNE_EPOCHS, 1e-7)
 
-        per_class_acc = []
-        for cls_id in range(NUM_CLASSES):
-            tc = conf_mat[cls_id].sum()
-            hc = conf_mat[cls_id, cls_id]
-            per_class_acc.append(f"{cls_id}:{(hc / tc):.3f}" if tc > 0 else f"{cls_id}:nan")
+        for epoch in range(1, ep_max + 1):
+            if phase.startswith("Stage2"):
+                epoch_global = FINETUNE_EPOCHS + epoch
+            else:
+                epoch_global = epoch
 
-        cur_lr = optimizer.param_groups[0]["lr"]
-        epoch_log = (
-            f"E{epoch:03d}/{EPOCHS} | "
-            f"trL={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} feat={train_feat:.4f} "
-            f"trAcc={train_acc:.4f} | "
-            f"valL={val_loss:.4f} valAcc={val_acc:.4f} | "
-            f"cls=[{' '.join(per_class_acc)}] | "
-            f"lr={cur_lr:.2e}"
-        )
-        print(epoch_log)
-        print(summarize_confusion_matrix(conf_mat))
-        log_lines.append(epoch_log)
-        log_lines.append(summarize_confusion_matrix(conf_mat))
+            train_loss, train_ce, train_kl, train_feat, train_acc = train_one_epoch(
+                distiller, train_loader, optimizer, sched)
+            val_loss, val_acc, conf_mat = evaluate(distiller, val_loader)
 
-        if val_acc > best_val_acc:
-            best_val_acc, best_epoch = val_acc, epoch
-            best_conf_mat = conf_mat.copy()
-            bad_epochs = 0
-            STUDENT_CKPT.parent.mkdir(parents=True, exist_ok=True)
-            torch.save({
-                "student_state_dict": distiller.student.state_dict(),
-                "projector_state_dict": distiller.projector.state_dict(),
-                "val_acc": val_acc, "epoch": epoch,
-            }, STUDENT_CKPT)
-        else:
-            bad_epochs += 1
-            if bad_epochs >= patience:
-                print("Early stop.")
-                log_lines.append("Early stop.")
-                break
+            per_class_acc = []
+            for cls_id in range(NUM_CLASSES):
+                tc = conf_mat[cls_id].sum()
+                hc = conf_mat[cls_id, cls_id]
+                per_class_acc.append(f"{cls_id}:{(hc / tc):.3f}" if tc > 0 else f"{cls_id}:nan")
+
+            cur_lr = optimizer.param_groups[0]["lr"]
+            epoch_log = (
+                f"E{epoch_global:03d}/{EPOCHS+FINETUNE_EPOCHS} [{frozen_note}] | "
+                f"trL={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} feat={train_feat:.4f} "
+                f"trAcc={train_acc:.4f} | "
+                f"valL={val_loss:.4f} valAcc={val_acc:.4f} | "
+                f"cls=[{' '.join(per_class_acc)}] | "
+                f"lr={cur_lr:.2e}"
+            )
+            print(epoch_log)
+            print(summarize_confusion_matrix(conf_mat))
+            log_lines.append(epoch_log)
+            log_lines.append(summarize_confusion_matrix(conf_mat))
+
+            if val_acc > best_val_acc:
+                best_val_acc, best_epoch = val_acc, epoch_global
+                best_conf_mat = conf_mat.copy()
+                bad_epochs = 0
+                STUDENT_CKPT.parent.mkdir(parents=True, exist_ok=True)
+                torch.save({
+                    "student_state_dict": distiller.student.state_dict(),
+                    "projector_state_dict": distiller.projector.state_dict(),
+                    "val_acc": val_acc, "epoch": epoch_global,
+                }, STUDENT_CKPT)
+            else:
+                bad_epochs += 1
+                if bad_epochs >= patience:
+                    print(f"Early stop ({frozen_note}).")
+                    log_lines.append(f"Early stop at {epoch_global} ({frozen_note}).")
+                    break
+
+        # Stage 1 结束后更新 bad_epochs 计数器
+        if phase.startswith("Stage1"):
+            bad_epochs = 0  # 重置进入 Stage 2
 
     # Load best → export
     ckpt = torch.load(STUDENT_CKPT, map_location="cpu")
