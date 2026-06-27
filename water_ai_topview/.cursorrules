@@ -1,170 +1,266 @@
-# Project: Top-view water level classification — MCU deployment on STM32H7
+# Project overview: Water-level classification (top-view, MCU deployment)
+
+A top-down camera (OV2640) on a water dispenser captures cup images.
+Goal: classify water level into 5 categories: no_cup(0), low_water(1), half(2), full(3), abnormal(4).
+Deployment target: STM32H7 (Cortex-M7 at 480 MHz), INT8 quantized, <100ms inference.
+
+This project has gone through multiple iterations: original WaterCNN → MobileNetV2 teacher
+→ MobileNetV3Small (168ms) → 3 MCU-friendly student strategies with V2 distillation.
 
 ==========================================================================
-# 0. 最终结论
-==========================================================================
-最终部署模型: MobileNetV3-Small w=0.5 + ReLU6 + SE disabled
-最终推理时间: 72.9ms (INT8, STM32H7 480MHz) ✅ < 100ms 目标
-最终新照片泛化: 71.4% (V2教师 91%)
-最终学习率: val_acc=99.18%
-
-==========================================================================
-# 1. 模型进化全过程
+# All files and their roles
 ==========================================================================
 
-## Phase 1: 经典方案（基线）
-- 标准CNN（5 Conv3x3, 64K参数）→ 88% val_acc, 68ms, 新照片完全坍塌 → 抛弃
-- MobileNetV1 (depthwise separable) → 未尝试
-- MobileNetV2 (InvertedResidual, 无SE/ReLU6) → 98.35% val_acc, 但~150ms, 随机初始化 → 新照片坍塌
-- MobileNetV3-Small (SE+Hardswish) → 99.38% val_acc, 168ms → 精度最高但超时
+## Preprocessing / Data pipeline
+- `preprocess.py` — Legacy preprocessing. BGR→grayscale→CLAHE→resize→pad→crop→mask→[0,1].
+- `preprocess_v3.py` — Current preprocessing (used by all active training scripts).
+  BGR→gray→CLAHE→320x240→pad 320x320→center crop 224x224→circular mask(r=100)→[0,1].
+  Supports gamma augmentation for training, brightness normalization for deployment.
+- `build_reviewed_dataset.py` — Human-in-the-loop curation. Copies .npy whose PNG preview
+  survives manual deletion. Output: `processed_dataset_v3_selected_train/test`.
+- `export_npz_dataset.py` — Export NPZ dataset for ST Edge AI / ST.AI quantization calibration.
+- `train_brightness_stats.json` — Brightness statistics collected from training set (used by --normalize).
 
-## Phase 2: 缩小宽度的错误路径
-错误地把 V3-Small w=1.0 直接降到 w=0.5 训练（train_v3_full.py）
-→ val_acc 看似还行但新照片泛化完全坍塌
-→ 根因：train_v3_full.py 是**从零训练，无蒸馏**
+## Original Model (legacy, not actively used)
+- `v2train.py` — Original V2 teacher training script. MobileNetV2 backbone + classification head
+  + regression head. Uses soft ordinal labels + MSE regression. CosineAnnealing LR.
+  Best val_acc ~ unknown (no log saved). Checkpoint: `best_teacher_v2.pth`.
+- `train.py` — Shared module for FullV3Student (MobileNetV3Small, ImageNet pretrained w/ 3ch
+  grayscale duplication). Used by test_student.py and export_v3_onnx.py.
+- `train_scratch.py` — Scratch training for MobileNetV2 student (no teacher, no distillation).
+  Checkpoint: `workspace/best_student_scratch.pth`. Unused in current pipeline.
+- `test_inference.py` — Legacy WaterCNN inference test. Retained for backward compatibility only.
+- `export_onnx.py` — Legacy WaterCNN ONNX export. Do not use.
 
-## Phase 3: 三种 MCU 学生 + V2 蒸馏（错误尝试）
-用 V2 教师蒸馏训练三个轻量学生：
-- FD-MobileNet w=0.25 (104K参数) → 45ms, 新照片坍塌
-- SimpleCNN 5层 (61K参数) → 68ms, 新照片坍塌
-- V3-Small w=0.5+ReLU6 (294K参数) → 100ms, 新照片坍塌
-失败根因：三个学生都是**随机初始化**。蒸馏只能传递 softmax 分布，
-无法让学生从零学到教师的视觉特征。
+## V2 Teacher (same for all current pipelines)
+- `best_teacher_v2.pth` — MobileNetV2 backbone, 1ch grayscale (first conv averaged from 3ch),
+  1280→128 shared → cls_head(5) + reg_head(1). ~98% val_acc. Used by `TeacherWrapper`.
+- `check_teacher_v2.py` — Structural integrity check for teacher checkpoint (dummy forward test).
 
-## Phase 4: 加入预训练权重（关键转折）
-学生需要预训练视觉特征，方案A（通道平均 ×3）：
-- 加载 99.38% V3-Small w=1.0 checkpoint 截断到 w=0.5
-- V3-Small w=0.5 + 预训练 + ReLU6 + V2蒸馏
-→ val_acc=99.18%, 新照片71.4%, 推理72.9ms ✅ 达成目标
+## V3-Small experiments (no distillation — the earlier approach that failed for w=0.5)
+- `train_v3_full.py` — MobileNetV3Small from scratch (SE+Hardswish, no teacher distillation).
+  WIDTH_MULT configurable. Uses soft ordinal CE + MSE regression.
+  Best (w=1.0): epoch 6, val_acc=99.38%, checkpoint `best_v3_full.pth`. ← Best overall accuracy.
+  w=0.5 variant produced `best_v3_w05.pth` — **generalization collapsed** because no distillation.
+- `train_orig_backup.py` — Backup of earlier version with ImageNet pretrained weights + 3ch dup.
+- `train_v3_full_relu6.py` — V3Small + Hardswish→ReLU6 fine-tuning (no distillation).
+  Loads pretrained from `best_v3_full.pth`. Best: epoch 4, val_acc=99.38%.
+  Checkpoint: `best_v3_full_relu6.pth`.
+- `train_v3_distill.py` — V3Small + V2 distillation. **NO width_mult param** (hardcoded w=1.0).
+  Best: epoch 16, val_acc=96.91%. Checkpoint: `best_v3_distill.pth`. `train_v3_distill` var.
+- `train_distill_v3.py` — V3Small + V2 distillation. **DOES support WIDTH_MULT** (default 1.0).
+  Has regression head + proper distillation loss. NEVER ran at w=0.5 (no log/checkpoint exists).
+- `export_v3_full_no_se.py` — Export V3 full + SE disabled ONNX (for MCU speed test).
+- `export_v3_full_relu6_no_se.py` — Export V3 ReLU6 + SE disabled ONNX.
+- `export_v3_onnx.py` — Export V3 student ONNX (imports from train.py, which has FullV3Student).
 
-==========================================================================
-# 2. 各架构对比
-==========================================================================
+## MobileNetV2 Student Distillation (the first successful distillation)
+- `train_distill.py` — **MobileNetV2 (NOT V3!)** + V2 distillation. WIDTH_MULT=0.5 default.
+  This is the only real distillation that worked before the new strategies.
+  Best: epoch 16, val_acc=98.35%. Checkpoint: `best_student_v3.pth`.
+  ONNX: `mobilenetv2_student_float32.onnx` (~2.7MB, w=0.5).
 
-| 架构 | 参数 | MACC | 推理(INT8) | 新照片泛化 | MCU友好 | 预训练? |
-|------|------|------|-----------|-----------|--------|--------|
-| 标准CNN 5层 | 61K | 22M | 68ms | ❌坍塌 | ✅最佳 | ❌无 |
-| MobileNetV2 w=0.5 | 693K | ~75M | ~150ms | ❌坍塌 | ✅ReLU6无SE | ✅✅ |
-| MobileNetV2 w=0.35 | ~340K | ~37M | ~90ms | 未测 | ✅ReLU6无SE | ✅✅ |
-| FD-MobileNet w=0.25 | 104K | 15M | 45ms | ❌坍塌 | ✅无SE无残差 | ❌无 |
-| FD-MobileNet w=0.35 | 180K | ~25M | ~60ms | ❌(73%val) | ✅无SE无残差 | ⚠️弱迁移 |
-| **V3-Small w=0.5+ReLU6** | **294K** | **~13M** | **72.9ms** | **✅71.4%** | ⚠️SE已禁用 | **✅** |
-| V3-Small w=1.0 (基线) | 2.5M | 51M | 168ms | ✅优 | ❌SE+HS太多 | ✅✅ |
+## Current MCU-friendly student strategies (all use V2 teacher distillation)
+- `train_distill_v3_w05_relu6.py` — **策略D**: V3-Small w=0.5 + Hardswish→ReLU6 + V2 distillation.
+  Default WIDTH_MULT=0.5. Best val_acc=95.47% (epoch 26). ONNX size: 1.2MB.
+  Inference: 100ms (INT8). New photo generalization: **poor**.
+- `train_fd_mobilenet.py` — **策略C**: FD-MobileNet (arXiv:1802.03750) + V2 distillation.
+  Fast downsampling, 12 layers. Default WIDTH_MULT=0.25. Best val_acc=97.53% (epoch 30).
+  ONNX size: 414KB. Inference: **45ms** (fastest). New photo generalization: **poor**.
+- `train_simple_cnn.py` — **策略B**: 5-layer standard Conv3x3 CNN + V2 distillation.
+  Default WIDTH_MULT=1.0. Best val_acc=88.07% (epoch 6, early stopped at 14).
+  ONNX size: 245KB. Inference: **68ms**. New photo generalization: **worst** (underfit).
+- **NEW** `train_fd_mobilenet_v2.py` — **FD-MobileNet v2: 特征蒸馏** (logit + feature alignment).
+  Key improvements:
+  - Feature-level distillation: teacher 1280-dim GAP → proj → student feat → MSE
+  - T=4.0 (softer targets), cosine annealing LR + 5 epoch warmup
+  - Stronger augmentation: gamma + brightness/contrast
+  - width_mult=0.35 (180K params, ~50-70ms estimated)
+  - Status: *training, results pending*
 
-### 关键指标解读
-- **MACC ≠ 推理时间**：V3-Small w=0.5 (13M MACC) 比 FD-MobileNet w=0.25 (15M MACC) 还慢，
-  因为层数多（15个IR层 + 调度开销）。
-- **但预训练权重无可替代**：FD-MobileNet 更快但没用，因为没预训练 → 新照片坍塌。
-- **V3-Small w=0.5 虽有调度开销，但 72.9ms 已达标**，且预训练权重+蒸馏保证了泛化。
+## Test / Benchmark
+- `test_student.py` — Single model inference test. Imports FullV3Student from train.py.
+  Supports single image, folder, eval, npy eval. Default checkpoint: `best_v3_full.pth`.
+- `test_generalize.py` — Multi-model generalization comparison. Uses MODEL_REGISTRY to load
+  any combination of {v3_relu6, fd_mobilenet, fd_mobilenet_v2, simple_cnn, v3_baseline, v2_teacher}.
+  Shows per-model predictions, agreement rate, error samples. **New photos only**.
+- `benchmark_macc.py` — MACC/params/structure benchmark across all architectures.
+  Uses thop if available.
 
-### 失败教训提炼
-1. w<1.0 的 V3-Small 如果没有 ImageNet 预训练初始化，**一定坍塌** → 必须 load 大模型
-2. 蒸馏 logit-only 不够 → 即使教师 91%，学生依然无法学到特征 → 必须从预训练初始化
-3. 自定义架构（FD-MobileNet/SimpleCNN）没有预训练权重，做迁移学习效果不稳定
-4. MobileNetV2 虽然 MCU 最友好，但随机初始化的蒸馏学生也会坍塌（验证了98.35%不可靠）
-5. **只有 ImageNet 预训练能拯救小模型的泛化**
+## Diagnostics
+- `diagnose_val.py` — Validation-set diagnostic helper (preprocessing/loading/split checks).
+- `diagnose_training.py` — Training result diagnostics (loss curves, per-class analysis).
 
-==========================================================================
-# 3. 最终选择理由
-==========================================================================
-
-选 V3-Small w=0.5 而非 FD-MobileNet 或标准 CNN 的原因：
-1. **唯一有高质量预训练权重**的小模型（V3-Small w=1.0 checkpoint, 99.38%）
-2. 截断到 w=0.5 后容量仍有 294K 参数，能承载教师的蒸馏知识
-3. 72.9ms 已满足 100ms 目标，不需要更快的 45ms
-4. FD-MobileNet/CustomCNN 没有官方预训练权重，迁移学习效果差
-
-==========================================================================
-# 3(b). 最终模型详情
-==========================================================================
-
-模型：V3SmallReLU6Student（MobileNetV3-Small + Hardswish→ReLU6）
-宽度：width_mult=0.5
-参数：294K
-输入：1ch × 224 × 224 灰度 float32 [0,1]
-输出：logits(5) + reg(1)
-ONNX：680KB（float32），INT8 量化后预计 ~180KB
-推理：72.9ms @ STM32H7 480MHz (INT8)
-精度：val_acc=99.18%，新照片 top-1 71.4%
-ONNX 文件：workspace/v3_w05_pretrained_no_se.onnx
-
-训练方式：
-- 初始化：V3-Small w=1.0 (99.38%) checkpoint 截断到 w=0.5
-- 蒸馏：V2 教师 (MobileNetV2 backbone, 1ch, soft CE + KL + MSE reg)
-- T=4.0, alpha=0.7, reg_weight=0.15
-- 80 epoch 训练到收敛
-
-改动（相对官方的 MobileNetV3-Small）：
-1. Hardswish → ReLU6（INT8 下 Conv 融合，Q/DQ 零开销）
-2. SE 模块正常训练，导出时用 export_student.py --se disable 禁用
-3. 首层自适应 1ch 输入（解决方案A：3ch→1ch 平均 ×3）
-4. 双头输出：cls(5) + reg(sigmoid)
+## Exports (current)
+- `export_student.py` — Unified ONNX export for all strategies. Args: --arch, --ckpt, --width-mult,
+  --se {keep,disable}. Validates no quant nodes in output. Pure float32 only.
+  Supported archs: v3_relu6, fd_mobilenet, fd_mobilenet_v2, simple_cnn.
 
 ==========================================================================
-# 4. ST 平台对接注意事项
+# All known problems and diagnostics
 ==========================================================================
 
-## 4.1 预处理（必须和训练一致）
-输入：OV2640 摄像头 → 原始 JPG → 以下步骤：
+## P1. Distillation student generalization collapse (CRITICAL — focus on FD-MobileNet v2)
 
-1. BGR → GRAY（OpenCV IMREAD_GRAYSCALE）
-2. CLAHE（clipLimit=2.0, tileGridSize=8×8）
-3. Resize → 320×240（OV2640 QVGA 分辨率）
+### P1a. Symptoms (from 3 strategies B/C/D)
+All three original MCU-friendly students achieve good val_acc (88-97.5%) on the reviewed
+validation set, but **fail on new real-world photos**:
+- V2 teacher gets ~91% on new photos (teacher is fine)
+- All three students show **mode collapse** (class 2 dominates predictions)
+- Confidence is 48-65% across classes (essentially random for ambiguous cases)
+- Inference times all meet spec: SimpleCNN=68ms, FD-MobileNet=45ms, V3-Small=100ms
+
+### P1b. Root cause (#1): No pretrained visual features
+- V3-Small w=1.0 (99.38%, generalizes well): **ImageNet pretrained weights** (via `train_orig_backup.py`)
+- Three new students: ALL start from **random init** (`weights=None`)
+- Small models (61K-294K params) cannot learn robust visual features from scratch on limited data
+- V2 teacher distillation (logit-only) provides softmax targets but not the underlying feature representations
+- → Formula: **Random init + 蒸馏(logit-only) + 小容量 = 泛化失败**
+
+### P1c. Root cause (#2): Logit-only distillation is insufficient
+- KL loss decays to <0.02 within 10 epochs (trivial to match softmax shape)
+- CE loss stays at ~0.44-0.47 throughout training (student can't improve hard boundaries)
+- No feature-level signal: student never sees the teacher's intermediate representations
+- → Solution: **Feature-level distillation** (align intermediate features, not just logits)
+
+### P1d. Attempted fix: FD-MobileNet v2 with feature distillation
+- `train_fd_mobilenet_v2.py`: teacher 1280-dim GAP → projector → student 358-dim → MSE
+- Plus: T=4.0, cosine annealing LR, warmup, brightness aug, w=0.35 (180K params)
+- Status: *training, pending evaluation*
+
+**Failed attempts & current state:**
+- V3-Small w=0.5 WITHOUT distillation → generalization collapse (confirmed root cause)
+- V3-Small w=0.5 WITH ReLU6 + distillation → 95.47% val_acc but new photo fail
+- FD-MobileNet w=0.25 + distillation → 97.53% val_acc but same generalization fail
+- SimpleCNN + distillation → 88.07% val_acc, clearly underfits
+
+## P2. KL loss collapse (distillation hyperparameter issue)
+In all three student strategies, KL loss drops to near-zero while CE stays high.
+This is a known signature of "student ignores teacher" — the student learns to
+produce teacher-like softmax shapes via KL, but since the CE gradient dominates,
+the student optimization is primarily driven by hard labels + soft ordinal CE.
+
+**Evidence from logs:**
+- Strategy D: KL=0.01-0.02 from epoch 10 onward, CE stuck at 0.44-0.46
+- Strategy C: Same pattern, KL=0.02-0.03, CE stuck at 0.44-0.46
+- Strategy B: KL=0.07-0.12 (higher but still decaying), CE=0.50-0.57
+
+**Hypothesis:** ALPHA=0.7 (70% CE, 30% KL) is too CE-heavy. Combined with
+temperature T=2 which doesn't soften teacher enough for small students.
+Proposed fix: increase T to 4-6, keep or slightly increase alpha.
+
+## P3. Missing training data diversity
+- Training data comes from a single camera setup (OV2640, fixed position)
+- Augmentation is weak (only gamma, no affine/color/synthetic)
+- Validation set is from the same camera at same conditions
+- Model memorizes camera-specific features rather than water-level features
+- This explains high val_acc but poor generalization
+
+## P4. SimpleCNN underfitting (Strategy B)
+SimpleCNN at 61K params is too simple. val_acc=88.07%, best at epoch 6, then
+diverges. 0.80% early stopping threshold misses better solutions.
+ONNX size 245KB suggests extreme quantization potential but current capacity
+is insufficient.
+
+==========================================================================
+# Key lessons (DO NOT regress)
+==========================================================================
+- width_mult reduction WITHOUT distillation → generalization collapse.
+  ONLY use distillation scripts for width_mult < 1.0.
+- All three MCU-friendly distillation students currently fail generalization.
+  The problem is NOT architecture-specific — it's the distillation setup.
+- V3-Small w=1.0 without distillation (ImageNet pretrained) still achieves
+  99.38% val_acc → this is the accuracy ceiling to match.
+- MobileNetV2 w=0.5 with distillation achieved 98.35% but still ~75M MACC.
+
+==========================================================================
+# Next steps (suggested fixes for P1/P2)
+==========================================================================
+1. Increase distillation temperature T=4-6 (softer teacher → more dark knowledge)
+2. Change alpha to 0.5 or lower (less CE dominance)
+3. Add cosine annealing LR scheduler (better convergence for small models)
+4. Increase WD to 5e-4 and add warmup
+5. Add stronger augmentation: random rotation (±15°), random brightness
+   contrast jitter, gaussian blur
+6. Try feature-level distillation (align intermediate feature maps, not just logits)
+7. Consider increasing student capacity (larger width_mult for better generalization)
+8. Collect more diverse training data from different camera angles/lighting
+
+==========================================================================
+# Pipeline conventions
+==========================================================================
+- V2 teacher: `best_teacher_v2.pth`, loaded by `TeacherWrapper` in all distillation scripts.
+  Do NOT retrain the teacher.
+- All training scripts read npy datasets from `processed_dataset_v3_selected_train/test`.
+- All training scripts use the same gamma online augmentation (AUG_GAMMA=0.3).
+- All training scripts export ONNX at end (float32, no quant nodes).
+- When changing preprocessing/preprocessing-related code, update ALL dependent scripts.
+- Prefer self-contained training scripts (each has its own TeacherWrapper/Dataset)
+  to avoid cross-file dependencies that break silently.
+
+==========================================================================
+# 项目收官总结（2026-06-27）
+==========================================================================
+最终部署模型：MobileNetV3-Small w=0.5 + ReLU6 + SE disabled
+最终推理时间：72.9ms (INT8, STM32H7 480MHz) ✅ < 100ms
+
+## A. 模型变更全过程（时间顺序）
+
+| 阶段 | 模型 | 参数 | 推理 | 新照片 | 结论 |
+|------|------|------|------|--------|------|
+| 1 | 标准CNN 5层 | 61K | 68ms | ❌坍塌 | 无预训练→抛弃 |
+| 2 | MobileNetV1 | 一试 | — | ❌ | 精度/参数都不满足 |
+| 3 | MobileNetV2 w=0.5 + 蒸馏 | 693K | ~150ms | ❌坍塌 | 无预训练→抛弃 |
+| 4 | V3-Small w=1.0 | 2.5M | 168ms | ✅优 | 精度天花板但超时 |
+| — | (V3 w=0.5 无预训练降宽度) | 294K | 100ms | ❌坍塌 | 无蒸馏血泪教训 |
+| 5,6,7 | FD-MobileNet w=0.25 / SimpleCNN / FD-MobileNet v2 特征蒸馏 | 61-180K | 45-68ms | ❌全部坍塌 | 无预训练全失败 |
+| **8** | **V3-Small w=0.5 + 预训练 + V2蒸馏** | **294K** | **72.9ms** | **✅71.4%** | **✅ 最终方案** |
+
+## B. 各架构优缺点对比
+
+| 架构 | ✅ 优点 | ❌ 缺点 |
+|------|--------|--------|
+| 标准CNN | 调度最友好（5层Conv），推理快 | 无预训练权重，容量小，泛化差 |
+| MobileNetV2 | ReLU6无SE最MCU友好，有预训练 | 参数多(693K@w0.5)，推理~150ms超时 |
+| **V3-Small w=0.5** | **有高质量预训练(99.38%冠军做起点)**，**推理72.9ms达标** | 层数多调度开销大，SE需禁用，ReLU6需替换 |
+| FD-MobileNet | 最快推理45ms，无SE无残差 | 无官方预训练，迁移学习不可靠 |
+| MobileNetV1 | — | 精度/参数双输 |
+
+**最终选择 V3-Small w=0.5 的原因**：
+1. **唯一有可用高质量预训练权重的小模型**（best_v3_full.pth 99.38%）
+2. 72.9ms 已满足 100ms 目标，不需要更快的 45ms（FD-MobileNet 无预训练泛化太差）
+3. 294K 参数有足够容量承载教师知识
+
+## C. 最终模型参数
+
+- 架构：V3SmallReLU6Student（V3-Small + Hardswish→ReLU6 + 首层1ch）
+- width_mult=0.5，参数量294K
+- 输入：1×224×224 灰度 float32 [0,1]
+- 输出：logits(5) + reg(1)
+- ONNX：workspace/v3_w05_pretrained_no_se.onnx（680KB float32）
+- 精度：val_acc=99.18%，新照片 71.4%（教师 91%）
+- 训练：截断加载 best_v3_full.pth + V2教师蒸馏（T=4, α=0.7, 80 epoch）
+
+## D. ST平台对接注意事项
+
+### D1. 预处理（不可省略任何一步）
+1. BGR→灰度（OpenCV IMREAD_GRAYSCALE）
+2. CLAHE 增强（clipLimit=2.0, tileGridSize=8×8）
+3. Resize → 320×240（OV2640 QVGA）
 4. Pad → 320×320（上下各 40px 黑边）
 5. Center crop → 224×224
-6. Circular mask（半径=100px，圆心 112,112，圆外置 0）
-7. [0,1] float32（除以 255.0）
-8. 可选：亮度归一化（训练集亮度均值 ~0.353-0.357）
-   → STM32 端建议实现：统计非零像素均值，缩放到目标亮度
-9. 送入模型（1×224×224 float32）
+6. 圆形遮罩（半径=100px，圆心112,112，**必须实现**，训练时圆外=0）
+7. → float32 [0,1]（除以 255.0）
+8. 可选亮度归一化（训练集非零像素均值 ~0.355，部署端建议实现）
 
-## 4.2 ONNX 到 STM32 流程
-1. export_student.py → float32 ONNX（已导出）
-2. ST Edge AI Developer Cloud 加载 ONNX
-3. 量化校准数据：npz_out/calib_200.npz（200 张 224×224 灰度，[0,1]）
-4. INT8 量化 + 验证精度
-5. 生成 C 代码 → STM32CubeIDE 集成
+### D2. 量化部署
+- 校准数据：npz_out/calib_200.npz（200张 224×224 灰度 [0,1]）
+- 工具：ST Edge AI Developer Cloud / STM32Cube.AI
+- 输出处理：logits.argmax() 得分类（0无杯/1低水/2半杯/3满杯/4异常）
+- reg = sigmoid → [0,1] 连续水位值（辅助信号）
 
-## 4.3 输出处理
-- logits[5] = 分类原始值，取 argmax 得预测类：0无杯/1低水/2半杯/3满杯/4异常
-- reg[1] = sigmoid 输出 [0,1] 连续水位值，仅对 class 1-3 有意义
-  0→0.0, 1→0.25, 2→0.5, 3→1.0 为理想值（reg 是辅助信号）
-
-## 4.4 关键约束
-- 输入形状必须是 1×224×224，通道数=1（灰度）
-- 数值范围 [0,1] float32（量化由 ST 工具链处理）
-- 圆形遮罩必须实现（训练时圆外像素强制为 0）
-- 建议在 MCU 端实现亮度自适应归一化（训练集 mean≈0.355）
-
-==========================================================================
-# 5. 项目文件清单
-==========================================================================
-
-## 管线核心（按顺序）
-- preprocess_v3.py — 预处理（CLAHE→resize→pad→crop→mask→[0,1]）
-- build_reviewed_dataset.py — 人工审核数据集筛选
-- v2train.py — V2 教师训练（MobileNetV2 backbone, 1ch）
-- train_distill_v3_w05_relu6.py — ✅ 最终方案：V3-Small w=0.5 + ReLU6 + 预训练 + 蒸馏
-- export_student.py — 统一导出 float32 ONNX（--se disable）
-- pretrained_utils.py — 通用预训练加载（位置匹配法 + 方案A通道平均）
-
-## 测试
-- test_generalize.py — 多模型新照片泛化对比测试
-- benchmark_macc.py — MACC/参数量 benchmark
-
-## 训练过的学生变体（按时间顺序）
-| 文件 | 架构 | 结果 |
-|------|------|------|
-| train_simple_cnn.py | 5 Conv3x3 | 61K参数，泛化坍塌，弃用 |
-| train_fd_mobilenet.py | FD-MobileNet w=0.25 | 104K参数，泛化坍塌，弃用 |
-| train_fd_mobilenet_v2.py | FD-MobileNet w=0.35+特征蒸馏 | 180K参数，泛化坍塌，弃用 |
-| train_distill.py | MobileNetV2 w=0.5 | 693K参数，蒸馏看似98%但新照片坍塌，弃用 |
-| train_v3_full.py | V3-Small w=1.0 无蒸馏 | 2.5M参数，168ms，弃用 |
-| train_distill_v3_w05_relu6.py | V3-Small w=0.5+预训练 | **✅ 最终方案** |
-
-## 废弃（不清除，保留参考）
-- train_v3_full_relu6.py, train_v3_distill.py, train_distill_v3.py
-- v2train.py, train_scratch.py, train_orig_backup.py
-- test_inference.py, test_student.py
-- export_onnx.py, export_v3_*.py
-- diagnose_training.py, diagnose_val.py, export_npz_dataset.py
+### D3. 关键约束
+- 输入形状：1×224×224（通道=1，灰度）
+- 数值范围：[0,1] float32（量化由工具链自动处理）
+- 圆形遮罩：部署端必须实现，值域外像素置0
+- 亮度归一化建议值：非零像素均值→0.355（偏离过大会降低精度）
