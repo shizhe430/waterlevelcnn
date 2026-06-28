@@ -240,11 +240,24 @@ def _replace_hardswish_with_relu6(model: nn.Module) -> nn.Module:
     return model
 
 
-class V3SmallReLU6Student(nn.Module):
-    """MobileNetV3Small + Hardswish→ReLU6 + 首层 1ch + 双头。
+def _remove_se(model: nn.Module) -> int:
+    """递归把所有 SqueezeExcitation 替换为 Identity，返回禁用数量。"""
+    count = 0
+    for name, child in list(model.named_children()):
+        if type(child).__name__ == "SqueezeExcitation":
+            setattr(model, name, nn.Identity())
+            count += 1
+        else:
+            count += _remove_se(child)
+    return count
 
-    ReLU6 在 INT8 域内直接完成，Conv 可吸收融合 → 零 Q/DQ 开销。
-    SE 模块保留于训练阶段；导出时由 export_student.py 禁用。
+
+class V3SmallReLU6Student(nn.Module):
+    """MobileNetV3Small + Hardswish→ReLU6 + 无SE + 首层 1ch + 双头。
+
+    MCU 友好：
+    - ReLU6 在 INT8 域内直接完成，Conv 可吸收融合 → 零 Q/DQ 开销
+    - SE 模块在构建时即替换为 Identity（训练时就没有，导出自然干净）
     """
 
     def __init__(self, num_classes: int = NUM_CLASSES, width_mult: float = 0.5):
@@ -266,6 +279,8 @@ class V3SmallReLU6Student(nn.Module):
 
         # Hardswish → ReLU6
         base.features = _replace_hardswish_with_relu6(base.features)
+        # SE → Identity（构建时即移除，训练全程无 SE）
+        self._n_se_disabled = _remove_se(base.features)
 
         last_ch = base.classifier[0].in_features
         self.feat = base.features
@@ -567,8 +582,9 @@ def main():
     n_relu6 = sum(1 for m in student.modules() if isinstance(m, nn.ReLU6))
     n_hw = sum(1 for m in student.modules() if isinstance(m, nn.Hardswish))
     n_se = sum(1 for m in student.modules() if "SqueezeExcitation" in type(m).__name__)
+    n_se_disabled = getattr(student, "_n_se_disabled", 0)
     print(f"Student params: {n_params:,} (width_mult={WIDTH_MULT}) "
-          f"ReLU6={n_relu6} Hardswish={n_hw} SE={n_se}")
+          f"ReLU6={n_relu6} Hardswish={n_hw} SE={n_se} SE_disabled={n_se_disabled}")
 
     # 预训练权重加载（如果指定了 PRETRAINED_CKPT）
     if PRETRAINED_CKPT.exists():
