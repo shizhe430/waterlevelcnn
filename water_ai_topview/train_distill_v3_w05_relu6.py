@@ -54,7 +54,6 @@ REVIEWED_VAL_ROOT = Path(os.getenv("REVIEWED_VAL_ROOT", "processed_dataset_v3_se
 # Teacher / exports
 TEACHER_CKPT = Path(os.getenv("TEACHER_CKPT", "best_teacher_v2.pth"))
 TEACHER_STATE_KEY = os.getenv("TEACHER_STATE_KEY", "state_dict")
-PRETRAINED_CKPT = Path(os.getenv("PRETRAINED_CKPT", ""))  # 99.38% V3 w=1.0 checkpoint
 STUDENT_CKPT = Path(os.getenv("STUDENT_CKPT", "workspace/best_v3_w05_relu6_distill.pth"))
 STUDENT_ONNX = Path(os.getenv("STUDENT_ONNX", "workspace/v3_w05_relu6_distill_float32.onnx"))
 TRAIN_LOG_TXT = Path(os.getenv("TRAIN_LOG_TXT", "workspace/train_log_v3_w05_relu6_distill.txt"))
@@ -560,6 +559,25 @@ def load_pretrained_weights(student: nn.Module, ckpt_path: Path):
     student.load_state_dict(truncated_sd, strict=False)
 
 
+def load_imagenet_weights(student):
+    """从 torchvision 官方 ImageNet 预训练权重初始化学生。"""
+    from torchvision import models as tv_models
+    print("[pretrained] Loading from ImageNet (IMAGENET1K_V1)")
+    full = tv_models.mobilenet_v3_small(
+        weights=tv_models.MobileNet_V3_Small_Weights.IMAGENET1K_V1)
+    ckpt_sd = {}
+    for k, v in full.state_dict().items():
+        nk = k.replace("features.", "feat.", 1) if k.startswith("features.") else k
+        if nk.startswith("classifier."):
+            continue
+        ckpt_sd[nk] = v
+    sd = student.state_dict()
+    tsd = truncate_state_dict(ckpt_sd, sd)
+    n = len(tsd)
+    print(f"[pretrained] Loaded {n}/{len(sd)} keys (skipped {len(sd)-n})")
+    student.load_state_dict(tsd, strict=False)
+
+
 # ---------------------------
 # Main
 # ---------------------------
@@ -586,9 +604,12 @@ def main():
     print(f"Student params: {n_params:,} (width_mult={WIDTH_MULT}) "
           f"ReLU6={n_relu6} Hardswish={n_hw} SE={n_se} SE_disabled={n_se_disabled}")
 
-    # 预训练权重加载（如果指定了 PRETRAINED_CKPT）
-    if PRETRAINED_CKPT.exists():
-        load_pretrained_weights(student, PRETRAINED_CKPT)
+    # 预训练权重加载（默认 IMAGENET，可选指定 checkpoint 文件）
+    pretrain_src = os.getenv("PRETRAINED_CKPT", "IMAGENET")
+    if pretrain_src.upper() == "IMAGENET" or pretrain_src == "1":
+        load_imagenet_weights(student)
+    elif Path(pretrain_src).exists():
+        load_pretrained_weights(student, Path(pretrain_src))
 
     class_weights = compute_class_weights(train_ds)
     print(f"Class weights: {[f'{w:.3f}' for w in class_weights.tolist()]}")
