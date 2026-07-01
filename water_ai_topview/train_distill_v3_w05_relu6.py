@@ -85,20 +85,73 @@ if torch.cuda.is_available():
 # Online augmentation
 # ---------------------------
 AUG_GAMMA = float(os.getenv("AUG_GAMMA", "0.3"))
+AUG_BRIGHTNESS = float(os.getenv("AUG_BRIGHTNESS", "0.15"))   # 亮度 ±15%
+AUG_CONTRAST = float(os.getenv("AUG_CONTRAST", "0.15"))       # 对比度 ±15%
+AUG_ROTATE = float(os.getenv("AUG_ROTATE", "3.0"))            # 旋转 ±3°
+AUG_SHIFT = float(os.getenv("AUG_SHIFT", "3.0"))              # 平移 ±3px
+
+
+# 固定圆形遮罩（半径=100，圆心=112,112）
+_CIRCLE_MASK: np.ndarray | None = None
+
+
+def _get_circle_mask() -> np.ndarray:
+    global _CIRCLE_MASK
+    if _CIRCLE_MASK is None:
+        yy, xx = np.ogrid[:224, :224]
+        _CIRCLE_MASK = ((xx - 112)**2 + (yy - 112)**2 <= 100**2).astype(np.float32)
+    return _CIRCLE_MASK
 
 
 def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-    """Apply random gamma correction to simulate natural lighting variation.
-
-    Gamma < 1 brightens shadows, gamma > 1 darkens highlights.
-    The circular mask area (value == 0) is preserved.
+    """多种轻量增强，模拟真实世界光照/角度/位置变化。
+    
+    所有变换均在圆形遮罩内进行，变换后重新应用遮罩。
     """
+    import cv2
     mask = (arr > 0.0).astype(np.float32)
-    if AUG_GAMMA > 0 and mask.sum() > 0:
-        gamma = rng.uniform(max(0.4, 1.0 - AUG_GAMMA), min(2.5, 1.0 + AUG_GAMMA))
+    if mask.sum() == 0:
+        return np.clip(arr, 0.0, 1.0)
+
+    # 1) 伽马校正（原有的，模拟非线性光照变化）
+    if AUG_GAMMA > 0:
+        gamma = rng.uniform(max(0.35, 1.0 - AUG_GAMMA), min(2.8, 1.0 + AUG_GAMMA))
         arr = np.power(np.clip(arr, 0.0, 1.0), gamma)
-    arr = np.clip(arr, 0.0, 1.0)
-    arr = arr * mask  # restore zero outside circle
+
+    # 2) 亮度缩放（模拟整体光照强弱）
+    if AUG_BRIGHTNESS > 0:
+        scale = rng.uniform(1.0 - AUG_BRIGHTNESS, 1.0 + AUG_BRIGHTNESS)
+        arr = arr * scale
+        arr = np.clip(arr, 0.0, 1.0)
+
+    # 3) 对比度调整（模拟光照均匀度变化）
+    if AUG_CONTRAST > 0 and rng.random() < 0.5:
+        nz = arr[mask > 0]
+        if len(nz) > 0:
+            mean_val = nz.mean()
+            cf = rng.uniform(1.0 - AUG_CONTRAST, 1.0 + AUG_CONTRAST)
+            arr = (arr - mean_val) * cf + mean_val
+            arr = np.clip(arr, 0.0, 1.0)
+
+    # 4) 小角度旋转（模拟摄像头/杯子位置偏移）
+    if AUG_ROTATE > 0 and rng.random() < 0.4:
+        angle = rng.uniform(-AUG_ROTATE, AUG_ROTATE)
+        h, w = arr.shape
+        M = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+        arr = cv2.warpAffine(arr, M, (w, h),
+                             borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    # 5) 微小平移（模拟杯子在画面中位置偏移）
+    if AUG_SHIFT > 0 and rng.random() < 0.4:
+        dx = rng.uniform(-AUG_SHIFT, AUG_SHIFT)
+        dy = rng.uniform(-AUG_SHIFT, AUG_SHIFT)
+        M = np.float32([[1, 0, dx], [0, 1, dy]])
+        arr = cv2.warpAffine(arr, M, (224, 224),
+                             borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+
+    # 始终重新应用圆形遮罩
+    circle = _get_circle_mask()
+    arr = np.clip(arr, 0.0, 1.0) * circle
     return arr
 
 
