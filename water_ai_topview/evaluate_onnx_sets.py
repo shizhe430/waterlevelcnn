@@ -8,6 +8,7 @@ of each filename is the class id, matching the current workflow used by the user
 from __future__ import annotations
 
 import argparse
+import csv
 from collections import Counter
 from pathlib import Path
 
@@ -37,6 +38,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--val-root", default=DEFAULT_VAL_ROOT)
     parser.add_argument("--external-root", default=DEFAULT_EXTERNAL_ROOT)
     parser.add_argument("--normalize-target", type=float, default=0.0)
+    parser.add_argument(
+        "--errors-csv",
+        default="",
+        help="If set, write only external-test misclassifications to this CSV file.",
+    )
     parser.add_argument(
         "--raw-argmax-only",
         action="store_true",
@@ -86,6 +92,16 @@ def print_summary(name: str, total: int, correct: int, conf_mat: np.ndarray, pre
         print(f"  {row_idx}: {conf_mat[row_idx].tolist()}")
 
 
+def write_error_csv(rows: list[dict[str, object]], csv_path: Path) -> None:
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    fieldnames = ["relpath", "gt", "raw_pred", "pred", "reg"]
+    with csv_path.open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"External misclassifications saved to: {csv_path.resolve()}")
+
+
 def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
@@ -110,11 +126,13 @@ def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool)
     print_summary(f"Internal val: {root}", total, correct, conf_mat, pred_counts)
 
 
-def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool, normalize_target: float | None) -> None:
+def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool,
+                       normalize_target: float | None, errors_csv: Path | None) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
     correct = 0
+    error_rows: list[dict[str, object]] = []
 
     for file in sorted(root.iterdir()):
         if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
@@ -135,16 +153,28 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
         total += 1
         correct += int(pred == gt)
         print(f"{file.name}: gt={gt} raw={raw_pred} pred={pred} reg={reg:.3f}")
+        if pred != gt:
+            error_rows.append({
+                "relpath": file.name,
+                "gt": gt,
+                "raw_pred": raw_pred,
+                "pred": pred,
+                "reg": round(reg, 6),
+            })
 
     print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
+    if errors_csv is not None:
+        write_error_csv(error_rows, errors_csv)
 
 
-def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool, normalize_target: float | None) -> bool:
+def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool,
+                          normalize_target: float | None, errors_csv: Path | None) -> bool:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
     correct = 0
     found_layout = False
+    error_rows: list[dict[str, object]] = []
 
     for subdir in sorted(root.iterdir()):
         if not subdir.is_dir():
@@ -175,9 +205,19 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
             total += 1
             correct += int(pred == cls)
             print(f"{subdir.name}/{file.name}: gt={cls} raw={raw_pred} pred={pred} reg={reg:.3f}")
+            if pred != cls:
+                error_rows.append({
+                    "relpath": f"{subdir.name}/{file.name}",
+                    "gt": cls,
+                    "raw_pred": raw_pred,
+                    "pred": pred,
+                    "reg": round(reg, 6),
+                })
 
     if found_layout:
         print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
+        if errors_csv is not None:
+            write_error_csv(error_rows, errors_csv)
     return found_layout
 
 
@@ -185,6 +225,7 @@ def main() -> None:
     args = parse_args()
     sess = ort.InferenceSession(str(Path(args.onnx)))
     normalize_target = args.normalize_target if args.normalize_target > 0 else None
+    errors_csv = Path(args.errors_csv) if args.errors_csv else None
 
     val_root = Path(args.val_root)
     if val_root.exists():
@@ -194,8 +235,8 @@ def main() -> None:
 
     external_root = Path(args.external_root)
     if external_root.exists():
-        if not eval_external_subdirs(sess, external_root, args.raw_argmax_only, normalize_target):
-            eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target)
+        if not eval_external_subdirs(sess, external_root, args.raw_argmax_only, normalize_target, errors_csv):
+            eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target, errors_csv)
     else:
         print(f"External test root not found: {external_root}")
 
