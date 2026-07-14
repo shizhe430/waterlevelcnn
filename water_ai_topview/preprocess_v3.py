@@ -139,6 +139,19 @@ def _maybe_augment(gray: np.ndarray) -> np.ndarray:
     return out
 
 
+def _load_bgr_image(img_path: str | Path) -> np.ndarray | None:
+    path = str(img_path)
+    if os.name == "nt" and any(ord(ch) > 127 for ch in path):
+        try:
+            data = np.fromfile(path, dtype=np.uint8)
+            if data.size > 0:
+                return cv2.imdecode(data, cv2.IMREAD_COLOR)
+        except OSError:
+            return None
+        return None
+    return cv2.imread(path)
+
+
 # ---------------------------
 # Public API
 # ---------------------------
@@ -159,7 +172,7 @@ def preprocess_image(img_path: str | Path, augment: bool = False,
         如果设置，将圆形区域内非零像素的均值线性缩放到该目标值。
         用于补偿新照片与训练数据之间的系统亮度偏移。
     """
-    img = cv2.imread(str(img_path))
+    img = _load_bgr_image(img_path)
     if img is None:
         return None
 

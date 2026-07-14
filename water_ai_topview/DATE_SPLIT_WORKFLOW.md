@@ -51,6 +51,13 @@ PowerShell launcher:
 powershell -ExecutionPolicy Bypass -File .\run_train_plus_newdata.ps1
 ```
 
+To test only whether the new added dataset helps the original training line,
+without switching to the date-split validation line, use:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_train_origline_plus_newdata.ps1
+```
+
 ## Evaluate the exported ONNX
 
 ```bash
