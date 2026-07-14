@@ -109,6 +109,10 @@ def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator) -> np.ndarr
     所有变换均在圆形遮罩内进行，变换后重新应用遮罩。
     """
     import cv2
+    # 兼容 3D (C,H,W) 和 2D (H,W) 输入
+    was_3d = arr.ndim == 3
+    if was_3d:
+        arr = arr[0]  # (1, H, W) → (H, W)
     mask = (arr > 0.0).astype(np.float32)
     if mask.sum() == 0:
         return np.clip(arr, 0.0, 1.0)
@@ -152,6 +156,8 @@ def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator) -> np.ndarr
     # 始终重新应用圆形遮罩
     circle = _get_circle_mask()
     arr = np.clip(arr, 0.0, 1.0) * circle
+    if was_3d:
+        arr = arr[None, :, :]  # (H,W) → (1,H,W)
     return arr
 
 
