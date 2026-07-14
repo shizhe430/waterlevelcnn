@@ -38,6 +38,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--val-root", default=DEFAULT_VAL_ROOT)
     parser.add_argument("--external-root", default=DEFAULT_EXTERNAL_ROOT)
     parser.add_argument("--normalize-target", type=float, default=0.0)
+    parser.add_argument("--low-half-split", type=float, default=LOW_HALF_SPLIT)
+    parser.add_argument("--half-full-split", type=float, default=HALF_FULL_SPLIT)
+    parser.add_argument("--raw-half-keep-reg", type=float, default=RAW_HALF_KEEP_REG)
+    parser.add_argument("--raw-full-keep-reg", type=float, default=RAW_FULL_KEEP_REG)
+    parser.add_argument("--full-logit-bias", type=float, default=FULL_LOGIT_BIAS)
     parser.add_argument(
         "--errors-csv",
         default="",
@@ -51,19 +56,28 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def board_style_class(logits: np.ndarray, reg: float, raw_argmax_only: bool) -> tuple[int, int]:
+def board_style_class(
+    logits: np.ndarray,
+    reg: float,
+    raw_argmax_only: bool,
+    low_half_split: float = LOW_HALF_SPLIT,
+    half_full_split: float = HALF_FULL_SPLIT,
+    raw_half_keep_reg: float = RAW_HALF_KEEP_REG,
+    raw_full_keep_reg: float = RAW_FULL_KEEP_REG,
+    full_logit_bias: float = FULL_LOGIT_BIAS,
+) -> tuple[int, int]:
     logits = logits.astype(np.float32).copy()
-    logits[3] += FULL_LOGIT_BIAS
+    logits[3] += full_logit_bias
     raw = int(np.argmax(logits))
     final = raw
     if (not raw_argmax_only) and raw in (1, 2, 3):
-        if raw == 3 and reg >= RAW_FULL_KEEP_REG:
+        if raw == 3 and reg >= raw_full_keep_reg:
             final = 3
-        elif reg >= HALF_FULL_SPLIT:
+        elif reg >= half_full_split:
             final = 3
-        elif raw == 2 and reg >= RAW_HALF_KEEP_REG:
+        elif raw == 2 and reg >= raw_half_keep_reg:
             final = 2
-        elif reg >= LOW_HALF_SPLIT:
+        elif reg >= low_half_split:
             final = 2
         else:
             final = 1
@@ -102,7 +116,16 @@ def write_error_csv(rows: list[dict[str, object]], csv_path: Path) -> None:
     print(f"External misclassifications saved to: {csv_path.resolve()}")
 
 
-def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool) -> None:
+def eval_npy_root(
+    sess: ort.InferenceSession,
+    root: Path,
+    raw_argmax_only: bool,
+    low_half_split: float,
+    half_full_split: float,
+    raw_half_keep_reg: float,
+    raw_full_keep_reg: float,
+    full_logit_bias: float,
+) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
@@ -117,7 +140,12 @@ def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool)
                 continue
             arr = np.load(file).astype(np.float32)
             logits, reg = run_onnx(sess, arr)
-            _, pred = board_style_class(logits, reg, raw_argmax_only)
+            _, pred = board_style_class(
+                logits, reg, raw_argmax_only,
+                low_half_split, half_full_split,
+                raw_half_keep_reg, raw_full_keep_reg,
+                full_logit_bias,
+            )
             conf_mat[cls, pred] += 1
             pred_counts[pred] += 1
             total += 1
@@ -127,7 +155,10 @@ def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool)
 
 
 def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool,
-                       normalize_target: float | None, errors_csv: Path | None) -> None:
+                       normalize_target: float | None, errors_csv: Path | None,
+                       low_half_split: float, half_full_split: float,
+                       raw_half_keep_reg: float, raw_full_keep_reg: float,
+                       full_logit_bias: float) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
@@ -147,7 +178,12 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
         if arr is None:
             continue
         logits, reg = run_onnx(sess, arr)
-        raw_pred, pred = board_style_class(logits, reg, raw_argmax_only)
+        raw_pred, pred = board_style_class(
+            logits, reg, raw_argmax_only,
+            low_half_split, half_full_split,
+            raw_half_keep_reg, raw_full_keep_reg,
+            full_logit_bias,
+        )
         conf_mat[gt, pred] += 1
         pred_counts[pred] += 1
         total += 1
@@ -168,7 +204,10 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
 
 
 def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool,
-                          normalize_target: float | None, errors_csv: Path | None) -> bool:
+                          normalize_target: float | None, errors_csv: Path | None,
+                          low_half_split: float, half_full_split: float,
+                          raw_half_keep_reg: float, raw_full_keep_reg: float,
+                          full_logit_bias: float) -> bool:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
@@ -199,7 +238,12 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
             if arr is None:
                 continue
             logits, reg = run_onnx(sess, arr)
-            raw_pred, pred = board_style_class(logits, reg, raw_argmax_only)
+            raw_pred, pred = board_style_class(
+                logits, reg, raw_argmax_only,
+                low_half_split, half_full_split,
+                raw_half_keep_reg, raw_full_keep_reg,
+                full_logit_bias,
+            )
             conf_mat[cls, pred] += 1
             pred_counts[pred] += 1
             total += 1
@@ -229,14 +273,29 @@ def main() -> None:
 
     val_root = Path(args.val_root)
     if val_root.exists():
-        eval_npy_root(sess, val_root, args.raw_argmax_only)
+        eval_npy_root(
+            sess, val_root, args.raw_argmax_only,
+            args.low_half_split, args.half_full_split,
+            args.raw_half_keep_reg, args.raw_full_keep_reg,
+            args.full_logit_bias,
+        )
     else:
         print(f"Internal val root not found: {val_root}")
 
     external_root = Path(args.external_root)
     if external_root.exists():
-        if not eval_external_subdirs(sess, external_root, args.raw_argmax_only, normalize_target, errors_csv):
-            eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target, errors_csv)
+        if not eval_external_subdirs(
+            sess, external_root, args.raw_argmax_only, normalize_target, errors_csv,
+            args.low_half_split, args.half_full_split,
+            args.raw_half_keep_reg, args.raw_full_keep_reg,
+            args.full_logit_bias,
+        ):
+            eval_external_flat(
+                sess, external_root, args.raw_argmax_only, normalize_target, errors_csv,
+                args.low_half_split, args.half_full_split,
+                args.raw_half_keep_reg, args.raw_full_keep_reg,
+                args.full_logit_bias,
+            )
     else:
         print(f"External test root not found: {external_root}")
 
