@@ -51,6 +51,12 @@ def parse_args() -> argparse.Namespace:
         help="Existing raw image roots to merge before re-splitting.",
     )
     parser.add_argument(
+        "--extra-train-roots",
+        nargs="*",
+        default=[],
+        help="Additional roots merged into train only. Supports label_0_xxx style folders.",
+    )
+    parser.add_argument(
         "--val-dates",
         default=",".join(DEFAULT_VAL_DATES),
         help="Comma-separated capture dates kept only in validation.",
@@ -78,31 +84,49 @@ def ensure_clean_class_dirs(root: Path) -> None:
         (root / str(cls)).mkdir(parents=True, exist_ok=True)
 
 
-def collect_samples(source_roots: list[Path]) -> list[dict]:
+def extract_date_from_stem(stem: str) -> str | None:
+    if len(stem) >= 8 and stem[:8].isdigit():
+        return stem[:8]
+    return None
+
+
+def iter_class_dirs(root: Path, cls: int) -> list[Path]:
+    candidates: list[Path] = []
+    numeric_dir = root / str(cls)
+    if numeric_dir.exists() and numeric_dir.is_dir():
+        candidates.append(numeric_dir)
+    pattern_dirs = sorted([p for p in root.glob(f"label_{cls}*") if p.is_dir()])
+    for p in pattern_dirs:
+        if p not in candidates:
+            candidates.append(p)
+    return candidates
+
+
+def collect_samples(source_roots: list[Path], forced_split: str | None = None) -> list[dict]:
     samples: list[dict] = []
     seen = set()
     for src_root in source_roots:
         for cls in CLASS_IDS:
-            cls_dir = src_root / str(cls)
-            if not cls_dir.exists():
-                continue
-            for file in sorted(cls_dir.iterdir()):
-                if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
-                    continue
-                if not file.stem.isdigit() or len(file.stem) < 8:
-                    continue
-                key = (cls, file.name)
-                if key in seen:
-                    continue
-                seen.add(key)
-                samples.append(
-                    {
-                        "class_id": cls,
-                        "date": file.stem[:8],
-                        "name": file.name,
-                        "src": file,
-                    }
-                )
+            for cls_dir in iter_class_dirs(src_root, cls):
+                for file in sorted(cls_dir.iterdir()):
+                    if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
+                        continue
+                    date = extract_date_from_stem(file.stem)
+                    if date is None:
+                        continue
+                    key = (cls, file.name)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    samples.append(
+                        {
+                            "class_id": cls,
+                            "date": date,
+                            "name": file.name,
+                            "src": file,
+                            "forced_split": forced_split,
+                        }
+                    )
     return samples
 
 
@@ -115,7 +139,7 @@ def copy_raw_split(samples: list[dict], raw_train_dir: Path, raw_val_dir: Path, 
     }
 
     for sample in samples:
-        split_name = "val" if sample["date"] in val_dates else "train"
+        split_name = sample.get("forced_split") or ("val" if sample["date"] in val_dates else "train")
         dst_root = raw_val_dir if split_name == "val" else raw_train_dir
         dst = dst_root / str(sample["class_id"]) / sample["name"]
         shutil.copy2(sample["src"], dst)
@@ -169,6 +193,7 @@ def main() -> None:
     args = parse_args()
 
     source_roots = [Path(p) for p in args.source_roots]
+    extra_train_roots = [Path(p) for p in args.extra_train_roots]
     raw_train_dir = Path(args.raw_train_dir)
     raw_val_dir = Path(args.raw_val_dir)
     processed_train_dir = Path(args.processed_train_dir)
@@ -183,6 +208,8 @@ def main() -> None:
     ensure_clean_class_dirs(raw_val_dir)
 
     samples = collect_samples(source_roots)
+    if extra_train_roots:
+        samples.extend(collect_samples(extra_train_roots, forced_split="train"))
     split_counts = copy_raw_split(samples, raw_train_dir, raw_val_dir, val_dates)
 
     processed_train_counts = preprocess_split(raw_train_dir, processed_train_dir, preview_train_dir, normalize_target)
@@ -190,6 +217,7 @@ def main() -> None:
 
     manifest = {
         "source_roots": [str(p) for p in source_roots],
+        "extra_train_roots": [str(p) for p in extra_train_roots],
         "val_dates": sorted(val_dates),
         "normalize_target": normalize_target,
         "raw_train_dir": str(raw_train_dir),

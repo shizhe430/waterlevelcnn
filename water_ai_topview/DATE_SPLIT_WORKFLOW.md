@@ -44,6 +44,13 @@ $env:REVIEWED_VAL_ROOT='processed_dataset_by_date_val'
 python train_distill_v3_w05_relu6.py
 ```
 
+For the current experiment with the newly added training data, use the prepared
+PowerShell launcher:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\run_train_plus_newdata.ps1
+```
+
 ## Evaluate the exported ONNX
 
 ```bash

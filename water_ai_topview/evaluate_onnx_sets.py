@@ -139,6 +139,48 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
     print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
 
 
+def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool, normalize_target: float | None) -> bool:
+    conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
+    pred_counts: Counter = Counter()
+    total = 0
+    correct = 0
+    found_layout = False
+
+    for subdir in sorted(root.iterdir()):
+        if not subdir.is_dir():
+            continue
+        name = subdir.name.lower()
+        cls = None
+        if name.startswith("label_"):
+            parts = name.split("_")
+            if len(parts) >= 2 and parts[1].isdigit():
+                cls = int(parts[1])
+        elif name.isdigit():
+            cls = int(name)
+
+        if cls not in CLASS_IDS:
+            continue
+
+        found_layout = True
+        for file in sorted(subdir.iterdir()):
+            if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
+                continue
+            arr = preprocess_image(file, normalize_brightness=normalize_target)
+            if arr is None:
+                continue
+            logits, reg = run_onnx(sess, arr)
+            raw_pred, pred = board_style_class(logits, reg, raw_argmax_only)
+            conf_mat[cls, pred] += 1
+            pred_counts[pred] += 1
+            total += 1
+            correct += int(pred == cls)
+            print(f"{subdir.name}/{file.name}: gt={cls} raw={raw_pred} pred={pred} reg={reg:.3f}")
+
+    if found_layout:
+        print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
+    return found_layout
+
+
 def main() -> None:
     args = parse_args()
     sess = ort.InferenceSession(str(Path(args.onnx)))
@@ -152,7 +194,8 @@ def main() -> None:
 
     external_root = Path(args.external_root)
     if external_root.exists():
-        eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target)
+        if not eval_external_subdirs(sess, external_root, args.raw_argmax_only, normalize_target):
+            eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target)
     else:
         print(f"External test root not found: {external_root}")
 
