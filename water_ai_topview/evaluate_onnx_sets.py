@@ -1,0 +1,161 @@
+# -*- coding: utf-8 -*-
+"""Evaluate an ONNX model on the date-split validation set and external test set.
+
+The external test set is expected to be a flat folder where the first character
+of each filename is the class id, matching the current workflow used by the user.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import onnxruntime as ort
+
+from preprocess_v3 import preprocess_image
+
+CLASS_IDS = [0, 1, 2, 3, 4]
+NUM_CLASSES = 5
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+DEFAULT_ONNX = "workspace/v3_w05_final.onnx"
+DEFAULT_VAL_ROOT = "processed_dataset_by_date_val"
+DEFAULT_EXTERNAL_ROOT = r"C:\Users\heshizhe\Desktop\teste"
+
+LOW_HALF_SPLIT = 0.400
+HALF_FULL_SPLIT = 0.750
+RAW_HALF_KEEP_REG = 0.380
+RAW_FULL_KEEP_REG = 0.700
+FULL_LOGIT_BIAS = 0.000
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Evaluate ONNX model on validation and external test sets.")
+    parser.add_argument("--onnx", default=DEFAULT_ONNX)
+    parser.add_argument("--val-root", default=DEFAULT_VAL_ROOT)
+    parser.add_argument("--external-root", default=DEFAULT_EXTERNAL_ROOT)
+    parser.add_argument("--normalize-target", type=float, default=0.0)
+    parser.add_argument(
+        "--raw-argmax-only",
+        action="store_true",
+        help="Skip the board-style 1/2/3 postprocess and only use raw argmax.",
+    )
+    return parser.parse_args()
+
+
+def board_style_class(logits: np.ndarray, reg: float, raw_argmax_only: bool) -> tuple[int, int]:
+    logits = logits.astype(np.float32).copy()
+    logits[3] += FULL_LOGIT_BIAS
+    raw = int(np.argmax(logits))
+    final = raw
+    if (not raw_argmax_only) and raw in (1, 2, 3):
+        if raw == 3 and reg >= RAW_FULL_KEEP_REG:
+            final = 3
+        elif reg >= HALF_FULL_SPLIT:
+            final = 3
+        elif raw == 2 and reg >= RAW_HALF_KEEP_REG:
+            final = 2
+        elif reg >= LOW_HALF_SPLIT:
+            final = 2
+        else:
+            final = 1
+    return raw, final
+
+
+def run_onnx(sess: ort.InferenceSession, arr: np.ndarray) -> tuple[np.ndarray, float]:
+    x = arr[np.newaxis, np.newaxis, :, :].astype(np.float32)
+    outputs = sess.run(None, {"input": x})
+    logits = np.asarray(outputs[0]).reshape(-1).astype(np.float32)
+    reg = float(np.asarray(outputs[1]).reshape(-1)[0])
+    reg = max(0.0, min(1.0, reg))
+    return logits, reg
+
+
+def print_summary(name: str, total: int, correct: int, conf_mat: np.ndarray, pred_counts: Counter) -> None:
+    print(f"\n{name}")
+    print("-" * len(name))
+    if total == 0:
+        print("no samples")
+        return
+    print(f"accuracy: {correct}/{total} = {correct / total * 100:.2f}%")
+    print(f"pred counts: {[int(pred_counts.get(i, 0)) for i in CLASS_IDS]}")
+    print("conf_mat rows=true cols=pred")
+    for row_idx in CLASS_IDS:
+        print(f"  {row_idx}: {conf_mat[row_idx].tolist()}")
+
+
+def eval_npy_root(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool) -> None:
+    conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
+    pred_counts: Counter = Counter()
+    total = 0
+    correct = 0
+
+    for cls in CLASS_IDS:
+        cls_dir = root / str(cls)
+        if not cls_dir.exists():
+            continue
+        for file in sorted(cls_dir.iterdir()):
+            if not file.is_file() or file.suffix.lower() != ".npy":
+                continue
+            arr = np.load(file).astype(np.float32)
+            logits, reg = run_onnx(sess, arr)
+            _, pred = board_style_class(logits, reg, raw_argmax_only)
+            conf_mat[cls, pred] += 1
+            pred_counts[pred] += 1
+            total += 1
+            correct += int(pred == cls)
+
+    print_summary(f"Internal val: {root}", total, correct, conf_mat, pred_counts)
+
+
+def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: bool, normalize_target: float | None) -> None:
+    conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
+    pred_counts: Counter = Counter()
+    total = 0
+    correct = 0
+
+    for file in sorted(root.iterdir()):
+        if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
+            continue
+        if not file.name[:1].isdigit():
+            continue
+        gt = int(file.name[0])
+        if gt not in CLASS_IDS:
+            continue
+
+        arr = preprocess_image(file, normalize_brightness=normalize_target)
+        if arr is None:
+            continue
+        logits, reg = run_onnx(sess, arr)
+        raw_pred, pred = board_style_class(logits, reg, raw_argmax_only)
+        conf_mat[gt, pred] += 1
+        pred_counts[pred] += 1
+        total += 1
+        correct += int(pred == gt)
+        print(f"{file.name}: gt={gt} raw={raw_pred} pred={pred} reg={reg:.3f}")
+
+    print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
+
+
+def main() -> None:
+    args = parse_args()
+    sess = ort.InferenceSession(str(Path(args.onnx)))
+    normalize_target = args.normalize_target if args.normalize_target > 0 else None
+
+    val_root = Path(args.val_root)
+    if val_root.exists():
+        eval_npy_root(sess, val_root, args.raw_argmax_only)
+    else:
+        print(f"Internal val root not found: {val_root}")
+
+    external_root = Path(args.external_root)
+    if external_root.exists():
+        eval_external_flat(sess, external_root, args.raw_argmax_only, normalize_target)
+    else:
+        print(f"External test root not found: {external_root}")
+
+
+if __name__ == "__main__":
+    main()
