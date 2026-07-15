@@ -21,14 +21,14 @@ CLASS_IDS = [0, 1, 2, 3, 4]
 NUM_CLASSES = 5
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
-DEFAULT_ONNX = "workspace/v3_w05_final.onnx"
-DEFAULT_VAL_ROOT = "processed_dataset_by_date_val"
+DEFAULT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_aligned.onnx"
+DEFAULT_VAL_ROOT = "processed_dataset_v3_selected_test_keep"
 DEFAULT_EXTERNAL_ROOT = r"C:\Users\heshizhe\Desktop\teste"
 
-LOW_HALF_SPLIT = 0.400
-HALF_FULL_SPLIT = 0.750
-RAW_HALF_KEEP_REG = 0.380
-RAW_FULL_KEEP_REG = 0.700
+LOW_HALF_SPLIT = 0.395
+HALF_FULL_SPLIT = 0.665
+RAW_HALF_KEEP_REG = 0.395
+RAW_FULL_KEEP_REG = 0.665
 FULL_LOGIT_BIAS = 0.000
 
 

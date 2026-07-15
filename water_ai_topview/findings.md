@@ -1,6 +1,11 @@
 # Findings
 
 ## Established Evidence
+- The final ST-aligned QAT ONNX reaches `595/624 = 95.35%` raw and `609/624 = 97.60%` with the production deploy policy on the external subdirectory set.
+- Its exact internal ONNX result is `481/486 = 98.97%` raw and `480/486 = 98.77%` deploy.
+- The aligned graph contract is confirmed on the trained artifact: 49 QuantizeLinear, 131 DequantizeLinear, 34 Conv, 3 Gemm, and no BatchNormalization or Div.
+- The evaluator previously used stale `0.400/0.750/0.380/0.700` thresholds. Training uses `0.395/0.665/0.395/0.665`; the old full threshold falsely changed all full-cup predictions to half-cup in one evaluation.
+- On the 35 root hard-set images, float raw/deploy are `68.57%/71.43%`; aligned QAT raw/deploy are `65.71%/60.00%`. Raw QAT differs by only one image, while the deploy regression policy is not robust on this small hard set.
 - The external failure is concentrated around the low/half boundary, especially true class 1 becoming class 2.
 - The same classification-only float graph matches dual-output raw argmax, so export correctness is established.
 - The classification-only per-channel QDQ graph still gives 74.68% externally, so the regression head is not the cause.

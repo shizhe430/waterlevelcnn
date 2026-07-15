@@ -31,3 +31,8 @@
 - 2026-07-15: Rejected post-training scale surgery after it collapsed external raw to 22.76%; will align observers before retraining from float.
 - 2026-07-15: Implemented pre-training FX rewrite for all 19 ReLU6 paths and isolated outputs under new `qat_st_aligned` artifact names.
 - 2026-07-15: Verified aligned graph contract: 0 pre-ReLU6 observers, 49 clean activation Q nodes, post-clip scales <= 6/255, finite backward gradients, and exact ONNX cleanup.
+- 2026-07-15: Evaluated the trained ST-aligned artifact: internal raw/deploy `98.97%/98.77%`; external subdirectory raw/deploy `95.35%/97.60%`.
+- 2026-07-15: Confirmed the trained graph contains 49 Q, 131 DQ, 34 Conv, 3 Gemm, and no BatchNormalization/Div.
+- 2026-07-15: Found and fixed stale deploy thresholds in `evaluate_onnx_sets.py`; defaults now reproduce the training policy and current model.
+- 2026-07-15: Updated `test_folder.py` and `test_single.py` to load the aligned QAT model and report both raw and deploy predictions.
+- 2026-07-15: Compared the separate 35-image root hard set: float raw `68.57%` versus aligned-QAT raw `65.71%`; its weakness predates QAT and remains concentrated at low/half.

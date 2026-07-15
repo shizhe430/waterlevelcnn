@@ -16,7 +16,7 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - [completed] Run full QAT and verify the exact ONNX: val remains high but external class 2 collapses.
 - [completed] Localize harmful activation QDQ boundaries: shared pre/post ReLU6 observers add 19 coarse quantizers.
 - [completed] Implement ST-aligned ReLU6 QAT topology and verify graph/backward/export contracts.
-- [pending] Train the ST-aligned QAT model and verify val, `teste`, graph, and MCU cost.
+- [completed] Train the ST-aligned QAT model and verify val, `teste`, and graph structure.
 - [pending] Confirm ST Developer Cloud recognizes/benchmarks the resulting artifact.
 
 ## Baseline Facts
@@ -26,6 +26,8 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - Per-tensor INT8 is unusable; increasing calibration to 500 did not solve the issue.
 - Removing the regression head did not improve classifier-only PTQ accuracy.
 - Full-activation QAT clean QDQ: internal raw `98.15%`, external raw `81.41%`; true class 2 is `24/123`, with `99` samples becoming class 1.
+- ST-aligned QAT clean QDQ: internal deploy `480/486 = 98.77%`, external deploy `609/624 = 97.60%`, and the graph has 49 activation Q nodes with no BatchNormalization/Div.
+- The separate 35-image root hard set remains weak for both models: float raw `68.57%`, aligned-QAT raw `65.71%`. This is a baseline low/half boundary problem, not a new quantization collapse.
 
 ## Errors Encountered
 - Session catchup default path under `.codex` was absent; actual skill is under `.agents`.

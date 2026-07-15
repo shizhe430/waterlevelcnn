@@ -1,0 +1,92 @@
+Epoch 001/20 | train_loss=0.3860 ce=0.2881 kl=0.0482 reg=0.0077 reg_kd=0.0064 | val_loss=0.1191 raw_acc=0.9835 deploy_acc=0.9733 | stop_err(fc=5 fs=2) | deploy_recalls[h=0.907 f=1.000 a=0.970] | observers=on | bn=train
+conf_mat rows=true cols=pred
+  0: [45, 0, 0, 0, 2]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 78, 6, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 0, 0, 0, 96]
+Epoch 002/20 | train_loss=0.3359 ce=0.2625 kl=0.0355 reg=0.0126 reg_kd=0.0103 | val_loss=0.1221 raw_acc=0.9794 deploy_acc=0.9815 | stop_err(fc=7 fs=1) | deploy_recalls[h=0.953 f=1.000 a=0.960] | observers=on | bn=train
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 3, 82, 1, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 1, 0, 0, 95]
+Observer freeze enabled at epoch 3
+BN stats freeze enabled at epoch 3
+Epoch 003/20 | train_loss=0.2720 ce=0.2340 kl=0.0164 reg=0.0263 reg_kd=0.0243 | val_loss=0.1074 raw_acc=0.9835 deploy_acc=0.9835 | stop_err(fc=6 fs=1) | deploy_recalls[h=0.965 f=1.000 a=0.960] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 83, 1, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 1, 0, 0, 95]
+Epoch 004/20 | train_loss=0.2619 ce=0.2292 kl=0.0138 reg=0.0260 reg_kd=0.0238 | val_loss=0.1098 raw_acc=0.9835 deploy_acc=0.9815 | stop_err(fc=7 fs=1) | deploy_recalls[h=0.965 f=1.000 a=0.949] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 83, 1, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 2, 0, 0, 94]
+Epoch 005/20 | train_loss=0.2680 ce=0.2313 kl=0.0158 reg=0.0262 reg_kd=0.0237 | val_loss=0.1150 raw_acc=0.9856 deploy_acc=0.9774 | stop_err(fc=7 fs=2) | deploy_recalls[h=0.953 f=1.000 a=0.949] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 185, 1, 0, 0]
+  2: [0, 2, 82, 2, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 2, 0, 0, 94]
+Epoch 006/20 | train_loss=0.2621 ce=0.2297 kl=0.0136 reg=0.0257 reg_kd=0.0237 | val_loss=0.1101 raw_acc=0.9856 deploy_acc=0.9794 | stop_err(fc=7 fs=1) | deploy_recalls[h=0.953 f=1.000 a=0.949] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 82, 2, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 2, 0, 0, 94]
+Epoch 007/20 | train_loss=0.2535 ce=0.2219 kl=0.0132 reg=0.0258 reg_kd=0.0239 | val_loss=0.1336 raw_acc=0.9835 deploy_acc=0.9815 | stop_err(fc=7 fs=2) | deploy_recalls[h=0.965 f=1.000 a=0.960] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 185, 1, 0, 0]
+  2: [0, 3, 83, 0, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 1, 0, 0, 95]
+Epoch 008/20 | train_loss=0.2649 ce=0.2305 kl=0.0146 reg=0.0263 reg_kd=0.0242 | val_loss=0.1002 raw_acc=0.9856 deploy_acc=0.9774 | stop_err(fc=8 fs=1) | deploy_recalls[h=0.942 f=1.000 a=0.949] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 3, 81, 2, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 2, 0, 0, 94]
+Epoch 009/20 | train_loss=0.2609 ce=0.2269 kl=0.0144 reg=0.0263 reg_kd=0.0239 | val_loss=0.1066 raw_acc=0.9835 deploy_acc=0.9774 | stop_err(fc=6 fs=3) | deploy_recalls[h=0.965 f=1.000 a=0.949] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 184, 2, 0, 0]
+  2: [0, 1, 83, 2, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 2, 0, 0, 94]
+Early stopping triggered.
+
+Best epoch: 3
+Best val loss: 0.1074
+Best raw acc: 0.9835
+Best deploy acc: 0.9835
+Best deploy stop_err: false_continue=6 false_stop=1
+Best deploy recalls: half=0.965 full=1.000 abnormal=0.960
+Best raw per-class acc: [0:0.979 1:1.000 2:0.988 3:0.971 4:0.960]
+Best deploy per-class acc: [0:0.979 1:1.000 2:0.965 3:1.000 4:0.960]
+Best deploy conf_mat:
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 83, 1, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [3, 1, 0, 0, 95]
+
+QDQ ONNX ops: ['Add', 'Clip', 'Conv', 'DequantizeLinear', 'Flatten', 'Gemm', 'GlobalAveragePool', 'QuantizeLinear', 'Relu', 'Sigmoid', 'Squeeze']
+QDQ ONNX contains BatchNormalization=False Div=False
+QDQ val: total=486 raw_acc=0.9897 deploy_acc=0.9877
+conf_mat rows=true cols=pred
+  0: [46, 0, 0, 0, 1]
+  1: [0, 186, 0, 0, 0]
+  2: [0, 2, 83, 1, 0]
+  3: [0, 0, 0, 68, 0]
+  4: [2, 0, 0, 0, 97]

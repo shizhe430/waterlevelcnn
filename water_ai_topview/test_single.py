@@ -1,32 +1,38 @@
 # -*- coding: utf-8 -*-
-"""测试单张原始照片（自动预处理 + ONNX推理）
+"""测试单张原始照片，并分别报告原始与部署后分类。"""
 
-用法：
-    python test_single.py "C:/照片路径.jpg"
+from pathlib import Path
+import sys
 
-输出：
-    pred=3 (满杯) reg=0.947
-"""
+import numpy as np
+import onnxruntime as ort
 
-import onnxruntime as ort, numpy as np, sys
+from evaluate_onnx_sets import board_style_class
 from preprocess_v3 import preprocess_image
 
-# 当前使用的 ONNX 模型文件
-ONNX_PATH = 'workspace/v3_w05_origline_plus_newdata_tuned.onnx'
+
+ONNX_PATH = Path(__file__).resolve().parent / "workspace" / "v3_w05_origline_plus_newdata_qat_st_aligned.onnx"
+CLASS_NAMES = ["无杯", "低水", "半杯", "满杯", "异常"]
+
 
 if len(sys.argv) < 2:
-    print(f'用法: python {sys.argv[0]} "图片路径.jpg"')
+    print(f'用法: python {Path(sys.argv[0]).name} "图片路径"')
     sys.exit(1)
 
-path = sys.argv[1]
-img = preprocess_image(path)
-if img is None:
-    print(f'无法读取: {path}')
+path = Path(sys.argv[1])
+image = preprocess_image(path)
+if image is None:
+    print(f"无法读取: {path}")
     sys.exit(1)
 
-x = img[np.newaxis, np.newaxis, :, :].astype(np.float32)
-logits, reg = ort.InferenceSession(ONNX_PATH).run(None, {'input': x})
-pred = logits[0].argmax()
-reg_val = float(np.array(reg).flatten()[0])
-names = ['无杯(0)', '低水(1)', '半杯(2)', '满杯(3)', '异常(4)']
-print(f'pred={pred} ({names[pred]}) reg={reg_val:.3f}')
+session = ort.InferenceSession(str(ONNX_PATH))
+outputs = session.run(None, {"input": image[np.newaxis, np.newaxis].astype(np.float32)})
+logits = np.asarray(outputs[0]).reshape(-1)
+reg = float(np.asarray(outputs[1]).reshape(-1)[0]) if len(outputs) >= 2 else None
+raw_pred, deploy_pred = board_style_class(logits, reg, raw_argmax_only=False)
+reg_text = "n/a" if reg is None else f"{reg:.3f}"
+
+print(f"模型: {ONNX_PATH}")
+print(f"原始分类: {raw_pred} ({CLASS_NAMES[raw_pred]})")
+print(f"部署后分类: {deploy_pred} ({CLASS_NAMES[deploy_pred]})")
+print(f"reg={reg_text}")
