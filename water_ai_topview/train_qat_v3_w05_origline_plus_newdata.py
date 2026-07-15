@@ -101,6 +101,32 @@ def load_student_state(model: nn.Module, ckpt_path: Path) -> None:
     model.load_state_dict(obj, strict=True)
 
 
+def load_qat_state_forgiving(model: nn.Module, state_dict: dict[str, torch.Tensor]) -> None:
+    filtered_state_dict = {
+        key: value
+        for key, value in state_dict.items()
+        if not (
+            key.endswith(".activation_post_process.min_val")
+            or key.endswith(".activation_post_process.max_val")
+            or key.endswith(".activation_post_process.min_vals")
+            or key.endswith(".activation_post_process.max_vals")
+        )
+    }
+    missing, unexpected = model.load_state_dict(filtered_state_dict, strict=False)
+    allowed_missing = {
+        key
+        for key in missing
+        if key.endswith(".activation_post_process.min_val")
+        or key.endswith(".activation_post_process.max_val")
+        or key.endswith(".activation_post_process.min_vals")
+        or key.endswith(".activation_post_process.max_vals")
+    }
+    if unexpected or len(allowed_missing) != len(missing):
+        raise RuntimeError(
+            f"Unexpected QAT state mismatch. missing={missing} unexpected={unexpected}"
+        )
+
+
 class FloatTeacher(nn.Module):
     def __init__(self, ckpt_path: Path):
         super().__init__()
@@ -272,16 +298,7 @@ def apply_export_freeze(model: nn.Module) -> None:
 
 def rebuild_qat_student_from_state(state_dict: dict[str, torch.Tensor]) -> nn.Module:
     export_model = build_qat_student(QAT_INIT_CKPT).cpu()
-    missing, unexpected = export_model.load_state_dict(state_dict, strict=False)
-    allowed_missing = {
-        key for key in missing
-        if key.endswith(".activation_post_process.min_vals")
-        or key.endswith(".activation_post_process.max_vals")
-    }
-    if unexpected or len(allowed_missing) != len(missing):
-        raise RuntimeError(
-            f"Unexpected QAT state mismatch. missing={missing} unexpected={unexpected}"
-        )
+    load_qat_state_forgiving(export_model, state_dict)
     return export_model
 
 
@@ -377,7 +394,7 @@ def load_saved_qat_state(model: nn.Module) -> tuple[int, dict[str, object]]:
     if not QAT_STUDENT_CKPT.exists():
         raise FileNotFoundError(f"QAT checkpoint not found: {QAT_STUDENT_CKPT}")
     obj = torch.load(QAT_STUDENT_CKPT, map_location="cpu")
-    model.load_state_dict(obj["model_state_dict"], strict=True)
+    load_qat_state_forgiving(model, obj["model_state_dict"])
     return int(obj.get("epoch", 0)), obj
 
 
@@ -510,7 +527,7 @@ def main() -> None:
     if best_result is None or best_state_dict is None:
         raise RuntimeError("QAT finished without producing a best checkpoint.")
 
-    student.load_state_dict(best_state_dict, strict=True)
+    load_qat_state_forgiving(student, best_state_dict)
     op_types = export_qdq_onnx(student, QAT_ONNX)
     onnx_raw_acc, onnx_deploy_acc, onnx_conf_mat = evaluate_onnx_on_npy_dataset(QAT_ONNX, val_ds)
 
