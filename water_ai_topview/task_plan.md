@@ -11,8 +11,10 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 ## Phases
 - [completed] Inspect model graph, training path, and quantized-vs-float numerical drift.
 - [completed] Rank recovery routes by expected accuracy, MCU cost, and implementation risk.
-- [pending] Prepare the smallest concrete retraining route if evidence supports it.
-- [pending] Verify scripts and leave one training command for the user if training is required.
+- [completed] Diagnose the first QAT route and prove it quantized weights but not activations.
+- [completed] Implement true signed-affine full-activation QAT and clean ST QDQ export.
+- [pending] Run the full QAT training command and verify the exact final ONNX on val and `teste`.
+- [pending] Confirm ST Developer Cloud recognizes/benchmarks the clean QDQ artifact.
 
 ## Baseline Facts
 - Float raw external accuracy: 592/624 = 94.87%.
@@ -23,8 +25,12 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 
 ## Errors Encountered
 - Session catchup default path under `.codex` was absent; actual skill is under `.agents`.
+- `rg.exe` was present but denied execution in the current shell; source searches use PowerShell `Select-String` as fallback.
 - QAT dry-run ONNX export attempt 1: active fake-quant observers emitted unsupported `aten::copy`; next attempt will disable observers before export.
 - Local ORT quantizer import failed due environment version mismatch (`onnxruntime 1.23.2` vs `onnx 1.14.0`); do not mutate the working Python environment blindly.
 - Planning record patch initially targeted an error section in the wrong file; no project code was affected and the patch was corrected against current contents.
 - First calibration-comparison command used an insufficient timeout and was terminated; rerun with a proper timeout completed successfully.
 - First narrow-percentile scan also used an insufficient timeout and was terminated; rerun completed with the intended parameters.
+- Initial full-QAT guard expected 50 unique activation fake-quant modules; FX shares observers across residual paths, so the actual unique count is 48 (78 graph insertion points). Guard corrected to reject only counts below 40.
+- Direct ONNX-layer Conv/BN folding accumulated floating-point order differences and changed random-sample decisions; that route was removed. Conv/BN is now folded in the PyTorch export module before ONNX generation.
+- Final graph-contract check was initially launched in parallel with artifact generation and read before the file existed; rerunning it after generation passed.

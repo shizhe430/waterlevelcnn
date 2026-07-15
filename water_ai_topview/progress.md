@@ -17,3 +17,11 @@
 - 2026-07-15: Added a separate QAT training/export path in `train_qat_v3_w05_origline_plus_newdata.py` and `run_train_qat_origline_plus_newdata.ps1`.
 - 2026-07-15: Verified the new QAT route locally with py_compile, one-batch train/backprop, and direct QDQ ONNX smoke export.
 - 2026-07-15: The current QDQ export is valid and runnable in ONNX Runtime, but still contains `BatchNormalization` and `Div` nodes from QAT Conv-BN modules.
+- 2026-07-15: Inspected the trained QAT ONNX connections and proved all 34 `Div+BN` groups are algebraically foldable (`max |alpha-1| = 2.38e-7`).
+- 2026-07-15: Found the current 37 QDQ pairs are weight-only (34 Conv + 3 Gemm); missing activation QDQ is the primary reason ST treats the model as float.
+- 2026-07-15: Proved PyTorch's default backend silently omitted qint8 activation observers; added an explicit signed-int8 backend configuration.
+- 2026-07-15: Switched activation QAT to signed affine quantization so positive activations use all 256 levels.
+- 2026-07-15: Added `clean_qat_qdq_for_st.py` and a PyTorch-side QAT Conv-BN export replacement; removed the inaccurate ONNX-layer folding fallback.
+- 2026-07-15: Verified one-batch forward/backward with finite gradients and 48 activation fake-quant modules.
+- 2026-07-15: Verified clean full-QDQ smoke export: no BN/Div, input QDQ present, all 37 weights stored as int8 initializer->DQ, and exact pre/post-cleanup outputs.
+- 2026-07-15: Updated the PowerShell runner to isolated `qat_full_int8` artifacts, 20-epoch cap, and post-freeze-only checkpoint selection.

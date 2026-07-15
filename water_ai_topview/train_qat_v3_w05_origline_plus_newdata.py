@@ -7,6 +7,7 @@ separate QAT path starting from the tuned float checkpoint.
 
 from __future__ import annotations
 
+import copy
 import os
 import random
 from pathlib import Path
@@ -17,8 +18,9 @@ import onnxruntime as ort
 import torch
 import torch.nn.functional as F
 from torch import nn
-from torch.ao.nn.intrinsic.qat import freeze_bn_stats
+from torch.ao.nn.intrinsic.qat import ConvBn2d, ConvBnReLU2d, freeze_bn_stats
 from torch.ao.quantization import QConfig, QConfigMapping
+from torch.ao.quantization.backend_config import DTypeConfig
 from torch.ao.quantization.fake_quantize import FakeQuantize
 from torch.ao.quantization.observer import (
     MovingAverageMinMaxObserver,
@@ -26,7 +28,9 @@ from torch.ao.quantization.observer import (
 )
 from torch.ao.quantization.quantize_fx import prepare_qat_fx
 from torch.utils.data import DataLoader
+from torch.nn.utils.fusion import fuse_conv_bn_weights
 
+from clean_qat_qdq_for_st import clean_qat_qdq_for_st
 import train_distill_v3_w05_relu6 as base
 
 
@@ -62,19 +66,25 @@ QAT_TEACHER_CKPT = Path(
 QAT_STUDENT_CKPT = Path(
     os.getenv(
         "QAT_STUDENT_CKPT",
-        "workspace/best_v3_w05_origline_plus_newdata_qat.pth",
+        "workspace/best_v3_w05_origline_plus_newdata_qat_full_int8.pth",
+    )
+)
+QAT_RAW_ONNX = Path(
+    os.getenv(
+        "QAT_RAW_ONNX",
+        "workspace/v3_w05_origline_plus_newdata_qat_full_int8_raw_qdq.onnx",
     )
 )
 QAT_ONNX = Path(
     os.getenv(
         "QAT_ONNX",
-        "workspace/v3_w05_origline_plus_newdata_qat_qdq.onnx",
+        "workspace/v3_w05_origline_plus_newdata_qat_full_int8_st.onnx",
     )
 )
 QAT_TRAIN_LOG_TXT = Path(
     os.getenv(
         "QAT_TRAIN_LOG_TXT",
-        "workspace/train_log_v3_w05_origline_plus_newdata_qat.txt",
+        "workspace/train_log_v3_w05_origline_plus_newdata_qat_full_int8.txt",
     )
 )
 
@@ -156,7 +166,7 @@ def build_qconfig() -> QConfig:
         quant_min=-128,
         quant_max=127,
         dtype=torch.qint8,
-        qscheme=torch.per_tensor_symmetric,
+        qscheme=torch.per_tensor_affine,
         reduce_range=False,
     )
     weight_fake_quant = FakeQuantize.with_args(
@@ -171,6 +181,42 @@ def build_qconfig() -> QConfig:
     return QConfig(activation=act_fake_quant, weight=weight_fake_quant)
 
 
+def build_signed_int8_backend_config():
+    # PyTorch 2.0.1 does not expose backend_config.utils from the package.
+    import torch.ao.quantization.backend_config as backend_config_module
+    import torch.ao.quantization.backend_config.utils as backend_config_utils
+    from torch.ao.quantization.backend_config import get_native_backend_config
+
+    backend_config_module.utils = backend_config_utils
+    backend = get_native_backend_config().set_name("st_signed_int8")
+    for pattern_config in backend.configs:
+        dtype_configs = list(pattern_config.dtype_configs)
+        for dtype_config in list(dtype_configs):
+            if (
+                dtype_config.input_dtype == torch.quint8
+                or dtype_config.output_dtype == torch.quint8
+            ):
+                dtype_configs.append(
+                    DTypeConfig(
+                        input_dtype=(
+                            torch.qint8
+                            if dtype_config.input_dtype == torch.quint8
+                            else dtype_config.input_dtype
+                        ),
+                        output_dtype=(
+                            torch.qint8
+                            if dtype_config.output_dtype == torch.quint8
+                            else dtype_config.output_dtype
+                        ),
+                        weight_dtype=dtype_config.weight_dtype,
+                        bias_dtype=dtype_config.bias_dtype,
+                        is_dynamic=dtype_config.is_dynamic,
+                    )
+                )
+        pattern_config.set_dtype_configs(dtype_configs)
+    return backend
+
+
 def build_qat_student(init_ckpt: Path) -> nn.Module:
     student = base.V3SmallReLU6Student(
         num_classes=base.NUM_CLASSES,
@@ -183,7 +229,19 @@ def build_qat_student(init_ckpt: Path) -> nn.Module:
         student,
         QConfigMapping().set_global(build_qconfig()),
         example_inputs,
+        backend_config=build_signed_int8_backend_config(),
     )
+    activation_fake_quants = [
+        name
+        for name, module in qat_student.named_modules()
+        if name.startswith("activation_post_process_")
+        and isinstance(module, FakeQuantize)
+    ]
+    if len(activation_fake_quants) < 40:
+        raise RuntimeError(
+            "Full activation QAT preparation failed: "
+            f"only {len(activation_fake_quants)} activation fake-quant modules found."
+        )
     return qat_student.to(DEVICE)
 
 
@@ -296,6 +354,57 @@ def apply_export_freeze(model: nn.Module) -> None:
     model.apply(freeze_bn_stats)
 
 
+class FrozenQATConv2d(nn.Module):
+    def __init__(self, module: ConvBn2d, apply_relu: bool):
+        super().__init__()
+        if module.padding_mode != "zeros":
+            raise ValueError(f"Unsupported QAT Conv padding mode: {module.padding_mode}")
+        folded_weight, folded_bias = fuse_conv_bn_weights(
+            module.weight.detach(),
+            module.bias.detach() if module.bias is not None else None,
+            module.bn.running_mean,
+            module.bn.running_var,
+            module.bn.eps,
+            module.bn.weight,
+            module.bn.bias,
+        )
+        self.weight = nn.Parameter(folded_weight.detach(), requires_grad=False)
+        self.bias = nn.Parameter(folded_bias.detach(), requires_grad=False)
+        self.weight_fake_quant = copy.deepcopy(module.weight_fake_quant)
+        self.stride = module.stride
+        self.padding = module.padding
+        self.dilation = module.dilation
+        self.groups = module.groups
+        self.apply_relu = apply_relu
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        weight = self.weight_fake_quant(self.weight)
+        output = F.conv2d(
+            x,
+            weight,
+            self.bias,
+            self.stride,
+            self.padding,
+            self.dilation,
+            self.groups,
+        )
+        return F.relu(output) if self.apply_relu else output
+
+
+def replace_qat_conv_bn_for_export(model: nn.Module) -> int:
+    replaced = 0
+    for name, child in list(model.named_children()):
+        if isinstance(child, ConvBnReLU2d):
+            setattr(model, name, FrozenQATConv2d(child, apply_relu=True))
+            replaced += 1
+        elif isinstance(child, ConvBn2d):
+            setattr(model, name, FrozenQATConv2d(child, apply_relu=False))
+            replaced += 1
+        else:
+            replaced += replace_qat_conv_bn_for_export(child)
+    return replaced
+
+
 def rebuild_qat_student_from_state(state_dict: dict[str, torch.Tensor]) -> nn.Module:
     export_model = build_qat_student(QAT_INIT_CKPT).cpu()
     load_qat_state_forgiving(export_model, state_dict)
@@ -342,14 +451,19 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         export_model.eval()
         export_model(torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE))
     apply_export_freeze(export_model)
+    replaced_conv_bn = replace_qat_conv_bn_for_export(export_model)
+    if replaced_conv_bn != 34:
+        raise RuntimeError(
+            f"Expected to fold 34 QAT Conv-BN modules, got {replaced_conv_bn}."
+        )
     with torch.no_grad():
         export_model(torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE))
 
-    onnx_path.parent.mkdir(parents=True, exist_ok=True)
+    QAT_RAW_ONNX.parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
         export_model,
         torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE),
-        str(onnx_path),
+        str(QAT_RAW_ONNX),
         export_params=True,
         opset_version=13,
         do_constant_folding=True,
@@ -357,13 +471,22 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         output_names=["logits", "reg"],
         dynamic_axes=None,
     )
-    print(f"QDQ ONNX export finished: {onnx_path.resolve()}")
+    cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
+    print(f"Raw full-QDQ ONNX: {QAT_RAW_ONNX.resolve()}")
+    print(f"ST-clean full-QDQ ONNX: {onnx_path.resolve()}")
+    print(
+        "ST cleanup: "
+        f"canonicalized={cleanup['canonicalized_qdq_inputs']} "
+        f"max_error={cleanup['max_abs_error']:.8g}"
+    )
 
     onnx_model = onnx.load(str(onnx_path))
     onnx.checker.check_model(onnx_model)
     op_types = {node.op_type for node in onnx_model.graph.node}
     if "QuantizeLinear" not in op_types or "DequantizeLinear" not in op_types:
         raise RuntimeError("Exported ONNX does not contain QDQ nodes.")
+    if "BatchNormalization" in op_types or "Div" in op_types:
+        raise RuntimeError("ST-clean ONNX still contains QAT training operators.")
     return op_types
 
 
@@ -511,13 +634,14 @@ def main() -> None:
         log_lines.append(epoch_log)
         log_lines.append(base.summarize_confusion_matrix(eval_result.deploy_conf_mat))
 
-        if base.better_eval(eval_result, best_result):
+        selection_ready = observers_frozen and bn_frozen
+        if selection_ready and base.better_eval(eval_result, best_result):
             best_result = eval_result
             best_epoch = epoch
             best_state_dict = capture_state_dict(student)
             bad_epochs = 0
             save_checkpoint(student, epoch, eval_result)
-        else:
+        elif selection_ready:
             bad_epochs += 1
             if epoch >= QAT_EARLY_STOP_MIN_EPOCH and bad_epochs >= QAT_EARLY_STOP_PATIENCE:
                 print("Early stopping triggered.")

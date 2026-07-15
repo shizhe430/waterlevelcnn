@@ -44,6 +44,16 @@
 - First direct ONNX export attempt failed because active observers emitted unsupported `aten::copy`; retry must freeze observers before export.
 - Freezing observers before export succeeds and produces a valid ONNX with standard QDQ nodes. Direct QAT-to-ONNX is therefore technically possible in this environment.
 - The dry-run graph still contains unfused BatchNorm/Div from QAT Conv-BN modules, so the production exporter must fold these or convert back to a clean deploy graph before X-CUBE-AI handoff.
+- The trained QAT export has 37 Q/DQ pairs: they correspond to the 34 Conv and 3 Gemm weights. There is no full set of input/intermediate activation QDQ boundaries.
+- Therefore the current high-accuracy QAT ONNX is a weight-fake-quantized, float-activation graph. This explains why ST reports `STAI_FORMAT_FLOAT`; its 94.55% external result is not evidence for full INT8 deployment accuracy.
+- Every Conv uses the PyTorch QAT training-export pattern `Conv -> Div -> BatchNormalization`. For all 34 groups, the combined output multiplier differs from 1 by at most `2.38e-7`, so `Div+BN` can be folded into Conv without a meaningful numerical change.
+- Root cause in the first QAT script: PyTorch 2.0.1's native backend rejects the configured `qint8` activation dtype, so `prepare_qat_fx` silently inserted zero activation fake-quant modules while still inserting 37 weight fake-quant modules.
+- The corrected custom backend adds signed activation dtype support and produces 48 unique activation fake-quant modules (78 FX graph insertion points), plus all 37 weight fake-quant modules.
+- Activations now use signed per-tensor affine quantization (`qint8`, typically zero-point `-128` after positive input calibration), matching ST's use of the full 256-level range for nonnegative ReLU/ReLU6 tensors. Weights remain signed symmetric per-channel.
+- Export folds all 34 QAT Conv-BN modules in PyTorch, then emits full QDQ. The cleanup pass fixes PyTorch 2.0's shape-[1] per-tensor QDQ parameters and canonicalizes constant weights without changing outputs.
+- Verified clean smoke graph: 34 Conv, 3 Gemm, 68 QuantizeLinear, 150 DequantizeLinear, no BatchNormalization/Div, direct input QuantizeLinear, and all 37 Conv/Gemm weights are int8 initializers feeding DequantizeLinear.
+- ONNX cleanup equivalence on eight random inputs is exact (`max_abs_error=0`, zero argmax mismatches, zero regression error).
+- The old `best_v3_w05_origline_plus_newdata_qat.pth` and `v3_w05_origline_plus_newdata_qat_qdq.onnx` remain weight-only QAT artifacts and must not be deployed as full INT8.
 - Local calibration-method comparison is currently blocked in the main Python environment because `onnxruntime 1.23.2` expects a newer ONNX enum (`TensorProto.INT4`) than installed `onnx 1.14.0` provides.
 
 ## Calibration Algorithm Experiment
@@ -72,3 +82,4 @@
 - Select checkpoints on simulated-INT8 validation behavior, not float validation accuracy.
 - Export a clean QDQ ONNX with frozen scales and evaluate that exact ONNX before X-CUBE-AI; do not run a second PTQ pass over the QAT model.
 - Keep the regression head during QAT unless deployment explicitly drops it; it is only 128 extra weights/MACs and was proven not to cause the PTQ collapse.
+- Checkpoint selection now starts only after both activation observers and BatchNorm statistics are frozen, preventing an unstable pre-freeze epoch from becoming the final deployment model.
