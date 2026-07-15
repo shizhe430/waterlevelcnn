@@ -1,0 +1,535 @@
+# -*- coding: utf-8 -*-
+"""QAT fine-tuning for the current float baseline.
+
+This script keeps the existing float training route untouched and builds a
+separate QAT path starting from the tuned float checkpoint.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+from pathlib import Path
+
+import numpy as np
+import onnx
+import onnxruntime as ort
+import torch
+import torch.nn.functional as F
+from torch import nn
+from torch.ao.nn.intrinsic.qat import freeze_bn_stats
+from torch.ao.quantization import QConfig, QConfigMapping
+from torch.ao.quantization.fake_quantize import FakeQuantize
+from torch.ao.quantization.observer import (
+    MovingAverageMinMaxObserver,
+    MovingAveragePerChannelMinMaxObserver,
+)
+from torch.ao.quantization.quantize_fx import prepare_qat_fx
+from torch.utils.data import DataLoader
+
+import train_distill_v3_w05_relu6 as base
+
+
+DEVICE = base.DEVICE
+SEED = int(os.getenv("QAT_SEED", str(base.SEED)))
+QAT_EPOCHS = int(os.getenv("QAT_EPOCHS", "10"))
+QAT_BATCH_SIZE = int(os.getenv("QAT_BATCH_SIZE", os.getenv("BATCH_SIZE", "16")))
+QAT_LEARNING_RATE = float(os.getenv("QAT_LEARNING_RATE", "1e-5"))
+QAT_WEIGHT_DECAY = float(os.getenv("QAT_WEIGHT_DECAY", "1e-5"))
+QAT_GRAD_CLIP_NORM = float(os.getenv("QAT_GRAD_CLIP_NORM", "1.0"))
+QAT_TEMPERATURE = float(os.getenv("QAT_TEMPERATURE", "2.0"))
+QAT_KD_WEIGHT = float(os.getenv("QAT_KD_WEIGHT", "0.50"))
+QAT_REG_WEIGHT = float(os.getenv("QAT_REG_WEIGHT", str(base.REG_LOSS_WEIGHT)))
+QAT_REG_DISTILL_WEIGHT = float(os.getenv("QAT_REG_DISTILL_WEIGHT", "0.05"))
+QAT_OBSERVER_WARMUP_EPOCHS = int(os.getenv("QAT_OBSERVER_WARMUP_EPOCHS", "2"))
+QAT_FREEZE_BN_EPOCH = int(os.getenv("QAT_FREEZE_BN_EPOCH", "3"))
+QAT_EARLY_STOP_PATIENCE = int(os.getenv("QAT_EARLY_STOP_PATIENCE", "4"))
+QAT_EARLY_STOP_MIN_EPOCH = int(os.getenv("QAT_EARLY_STOP_MIN_EPOCH", "6"))
+QAT_EXPORT_ONLY = os.getenv("QAT_EXPORT_ONLY", "0") == "1"
+
+QAT_INIT_CKPT = Path(
+    os.getenv(
+        "QAT_INIT_CKPT",
+        "workspace/best_v3_w05_origline_plus_newdata_tuned.pth",
+    )
+)
+QAT_TEACHER_CKPT = Path(
+    os.getenv(
+        "QAT_TEACHER_CKPT",
+        str(QAT_INIT_CKPT),
+    )
+)
+QAT_STUDENT_CKPT = Path(
+    os.getenv(
+        "QAT_STUDENT_CKPT",
+        "workspace/best_v3_w05_origline_plus_newdata_qat.pth",
+    )
+)
+QAT_ONNX = Path(
+    os.getenv(
+        "QAT_ONNX",
+        "workspace/v3_w05_origline_plus_newdata_qat_qdq.onnx",
+    )
+)
+QAT_TRAIN_LOG_TXT = Path(
+    os.getenv(
+        "QAT_TRAIN_LOG_TXT",
+        "workspace/train_log_v3_w05_origline_plus_newdata_qat.txt",
+    )
+)
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def load_student_state(model: nn.Module, ckpt_path: Path) -> None:
+    if not ckpt_path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {ckpt_path}")
+    obj = torch.load(ckpt_path, map_location="cpu")
+    if isinstance(obj, dict):
+        for key in ("student_state_dict", "model_state_dict", "state_dict", "model"):
+            if key in obj and isinstance(obj[key], dict):
+                model.load_state_dict(obj[key], strict=True)
+                return
+        model.load_state_dict(obj, strict=True)
+        return
+    model.load_state_dict(obj, strict=True)
+
+
+class FloatTeacher(nn.Module):
+    def __init__(self, ckpt_path: Path):
+        super().__init__()
+        self.model = base.V3SmallReLU6Student(
+            num_classes=base.NUM_CLASSES,
+            width_mult=base.WIDTH_MULT,
+        )
+        load_student_state(self.model, ckpt_path)
+        self.model.eval()
+        for param in self.model.parameters():
+            param.requires_grad = False
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, reg = self.model(x)
+        return logits, reg
+
+
+class StudentEvalWrapper(nn.Module):
+    def __init__(self, student: nn.Module):
+        super().__init__()
+        self.student = student
+
+
+def build_qconfig() -> QConfig:
+    act_fake_quant = FakeQuantize.with_args(
+        observer=MovingAverageMinMaxObserver,
+        quant_min=-128,
+        quant_max=127,
+        dtype=torch.qint8,
+        qscheme=torch.per_tensor_symmetric,
+        reduce_range=False,
+    )
+    weight_fake_quant = FakeQuantize.with_args(
+        observer=MovingAveragePerChannelMinMaxObserver,
+        quant_min=-128,
+        quant_max=127,
+        dtype=torch.qint8,
+        qscheme=torch.per_channel_symmetric,
+        ch_axis=0,
+        reduce_range=False,
+    )
+    return QConfig(activation=act_fake_quant, weight=weight_fake_quant)
+
+
+def build_qat_student(init_ckpt: Path) -> nn.Module:
+    student = base.V3SmallReLU6Student(
+        num_classes=base.NUM_CLASSES,
+        width_mult=base.WIDTH_MULT,
+    )
+    load_student_state(student, init_ckpt)
+    student.train()
+    example_inputs = (torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE),)
+    qat_student = prepare_qat_fx(
+        student,
+        QConfigMapping().set_global(build_qconfig()),
+        example_inputs,
+    )
+    return qat_student.to(DEVICE)
+
+
+def build_dataloaders() -> tuple[DataLoader, DataLoader, base.ReviewedNpyDataset, base.ReviewedNpyDataset]:
+    train_ds = base.ReviewedNpyDataset(base.REVIEWED_ROOT, augment=True)
+    val_ds = base.ReviewedNpyDataset(base.REVIEWED_VAL_ROOT, augment=False)
+    num_workers = min(4, os.cpu_count() or 1)
+    train_loader = DataLoader(
+        train_ds,
+        batch_size=QAT_BATCH_SIZE,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+        persistent_workers=num_workers > 0,
+    )
+    val_loader = DataLoader(
+        val_ds,
+        batch_size=QAT_BATCH_SIZE,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=torch.cuda.is_available(),
+        persistent_workers=num_workers > 0,
+    )
+    return train_loader, val_loader, train_ds, val_ds
+
+
+def soft_ce_loss(student_logits: torch.Tensor, y_true: torch.Tensor) -> torch.Tensor:
+    soft_targets = base.SOFT_CLASS_PROBS[y_true].to(student_logits.device)
+    log_prob = F.log_softmax(student_logits, dim=1)
+    return -(soft_targets * log_prob).sum(dim=1).mean()
+
+
+def kl_distill_loss(
+    student_logits: torch.Tensor,
+    teacher_logits: torch.Tensor,
+) -> torch.Tensor:
+    return F.kl_div(
+        F.log_softmax(student_logits / QAT_TEMPERATURE, dim=1),
+        F.softmax(teacher_logits / QAT_TEMPERATURE, dim=1),
+        reduction="batchmean",
+    )
+
+
+def train_one_epoch(
+    student: nn.Module,
+    teacher: FloatTeacher,
+    loader: DataLoader,
+    optimizer: torch.optim.Optimizer,
+) -> tuple[float, float, float, float, float]:
+    student.train()
+    teacher.eval()
+    total_loss = 0.0
+    total_ce = 0.0
+    total_kl = 0.0
+    total_reg = 0.0
+    total_reg_kd = 0.0
+    total = 0
+
+    for x, y in loader:
+        x = x.to(DEVICE, non_blocking=True).float()
+        y = y.to(DEVICE, non_blocking=True)
+        x_student = base.make_student_input(x)
+
+        with torch.no_grad():
+            teacher_logits, teacher_reg = teacher(x_student)
+
+        student_logits, student_reg = student(x_student)
+        ce_loss = soft_ce_loss(student_logits, y)
+        kl_loss = kl_distill_loss(student_logits, teacher_logits)
+        reg_loss = F.mse_loss(student_reg, base.REG_TARGETS[y].to(student_reg.device))
+        reg_kd_loss = F.mse_loss(student_reg, teacher_reg.detach())
+        loss = (
+            ce_loss
+            + QAT_KD_WEIGHT * (QAT_TEMPERATURE ** 2) * kl_loss
+            + QAT_REG_WEIGHT * reg_loss
+            + QAT_REG_DISTILL_WEIGHT * reg_kd_loss
+        )
+
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        if QAT_GRAD_CLIP_NORM > 0:
+            torch.nn.utils.clip_grad_norm_(student.parameters(), max_norm=QAT_GRAD_CLIP_NORM)
+        optimizer.step()
+
+        batch_size = x.size(0)
+        total_loss += loss.item() * batch_size
+        total_ce += ce_loss.item() * batch_size
+        total_kl += kl_loss.item() * batch_size
+        total_reg += reg_loss.item() * batch_size
+        total_reg_kd += reg_kd_loss.item() * batch_size
+        total += batch_size
+
+    denom = max(total, 1)
+    return (
+        total_loss / denom,
+        total_ce / denom,
+        total_kl / denom,
+        total_reg / denom,
+        total_reg_kd / denom,
+    )
+
+
+def capture_state_dict(model: nn.Module) -> dict[str, torch.Tensor]:
+    return {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+
+
+def apply_export_freeze(model: nn.Module) -> None:
+    model.eval()
+    model.apply(torch.ao.quantization.disable_observer)
+    model.apply(freeze_bn_stats)
+
+
+def rebuild_qat_student_from_state(state_dict: dict[str, torch.Tensor]) -> nn.Module:
+    export_model = build_qat_student(QAT_INIT_CKPT).cpu()
+    missing, unexpected = export_model.load_state_dict(state_dict, strict=False)
+    allowed_missing = {
+        key for key in missing
+        if key.endswith(".activation_post_process.min_vals")
+        or key.endswith(".activation_post_process.max_vals")
+    }
+    if unexpected or len(allowed_missing) != len(missing):
+        raise RuntimeError(
+            f"Unexpected QAT state mismatch. missing={missing} unexpected={unexpected}"
+        )
+    return export_model
+
+
+def summarize_onnx_eval(name: str, total: int, raw_correct: int, deploy_correct: int, conf_mat: np.ndarray) -> str:
+    return (
+        f"{name}: total={total} raw_acc={raw_correct / max(total, 1):.4f} "
+        f"deploy_acc={deploy_correct / max(total, 1):.4f}\n"
+        f"{base.summarize_confusion_matrix(conf_mat)}"
+    )
+
+
+def evaluate_onnx_on_npy_dataset(
+    onnx_path: Path,
+    dataset: base.ReviewedNpyDataset,
+) -> tuple[float, float, np.ndarray]:
+    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    raw_correct = 0
+    deploy_correct = 0
+    total = 0
+    conf_mat = np.zeros((base.NUM_CLASSES, base.NUM_CLASSES), dtype=np.int64)
+
+    for arr_tensor, label_tensor in dataset:
+        x = arr_tensor.numpy()[None, :, :, :].astype(np.float32)
+        outputs = sess.run(None, {"input": x})
+        logits = np.asarray(outputs[0]).reshape(-1).astype(np.float32)
+        reg = float(np.asarray(outputs[1]).reshape(-1)[0])
+        reg = max(0.0, min(1.0, reg))
+        raw_pred, deploy_pred = base.board_style_class(logits, reg)
+        label = int(label_tensor.item())
+        raw_correct += int(raw_pred == label)
+        deploy_correct += int(deploy_pred == label)
+        conf_mat[label, deploy_pred] += 1
+        total += 1
+
+    return raw_correct / max(total, 1), deploy_correct / max(total, 1), conf_mat
+
+
+def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
+    export_model = rebuild_qat_student_from_state(capture_state_dict(student))
+    with torch.no_grad():
+        export_model.eval()
+        export_model(torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE))
+    apply_export_freeze(export_model)
+    with torch.no_grad():
+        export_model(torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE))
+
+    onnx_path.parent.mkdir(parents=True, exist_ok=True)
+    torch.onnx.export(
+        export_model,
+        torch.randn(1, 1, base.IMG_SIZE, base.IMG_SIZE),
+        str(onnx_path),
+        export_params=True,
+        opset_version=13,
+        do_constant_folding=True,
+        input_names=["input"],
+        output_names=["logits", "reg"],
+        dynamic_axes=None,
+    )
+    print(f"QDQ ONNX export finished: {onnx_path.resolve()}")
+
+    onnx_model = onnx.load(str(onnx_path))
+    onnx.checker.check_model(onnx_model)
+    op_types = {node.op_type for node in onnx_model.graph.node}
+    if "QuantizeLinear" not in op_types or "DequantizeLinear" not in op_types:
+        raise RuntimeError("Exported ONNX does not contain QDQ nodes.")
+    return op_types
+
+
+def save_checkpoint(
+    model: nn.Module,
+    epoch: int,
+    best_result: base.EvalResult,
+    onnx_op_types: set[str] | None = None,
+) -> None:
+    QAT_STUDENT_CKPT.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "model_state_dict": capture_state_dict(model),
+        "epoch": epoch,
+        "deploy_acc": best_result.deploy_acc,
+        "raw_acc": best_result.raw_acc,
+        "false_continue": best_result.false_continue,
+        "false_stop": best_result.false_stop,
+        "half_recall": best_result.half_recall,
+        "full_recall": best_result.full_recall,
+        "abnormal_recall": best_result.abnormal_recall,
+    }
+    if onnx_op_types is not None:
+        payload["onnx_op_types"] = sorted(onnx_op_types)
+    torch.save(payload, QAT_STUDENT_CKPT)
+
+
+def load_saved_qat_state(model: nn.Module) -> tuple[int, dict[str, object]]:
+    if not QAT_STUDENT_CKPT.exists():
+        raise FileNotFoundError(f"QAT checkpoint not found: {QAT_STUDENT_CKPT}")
+    obj = torch.load(QAT_STUDENT_CKPT, map_location="cpu")
+    model.load_state_dict(obj["model_state_dict"], strict=True)
+    return int(obj.get("epoch", 0)), obj
+
+
+def main() -> None:
+    set_seed(SEED)
+    train_loader, val_loader, train_ds, val_ds = build_dataloaders()
+
+    train_counts = np.bincount([label for _, label in train_ds.samples], minlength=base.NUM_CLASSES)
+    val_counts = np.bincount([label for _, label in val_ds.samples], minlength=base.NUM_CLASSES)
+    print(f"Train root: {base.REVIEWED_ROOT}")
+    print(f"Val root:   {base.REVIEWED_VAL_ROOT}")
+    print(f"Train counts: {train_counts.tolist()}")
+    print(f"Val counts:   {val_counts.tolist()}")
+    print(f"Init ckpt:    {QAT_INIT_CKPT}")
+    print(f"Teacher ckpt: {QAT_TEACHER_CKPT}")
+    print(f"QAT ckpt:     {QAT_STUDENT_CKPT}")
+    print(f"QAT onnx:     {QAT_ONNX}")
+    print(
+        "QAT config: "
+        f"epochs={QAT_EPOCHS} batch={QAT_BATCH_SIZE} lr={QAT_LEARNING_RATE:.2e} "
+        f"wd={QAT_WEIGHT_DECAY:.2e} temp={QAT_TEMPERATURE:.2f} "
+        f"kd_w={QAT_KD_WEIGHT:.3f} reg_w={QAT_REG_WEIGHT:.3f} reg_kd_w={QAT_REG_DISTILL_WEIGHT:.3f}"
+    )
+    print(
+        "Freeze schedule: "
+        f"observer_warmup={QAT_OBSERVER_WARMUP_EPOCHS} "
+        f"freeze_bn_epoch={QAT_FREEZE_BN_EPOCH} "
+        f"early_stop_patience={QAT_EARLY_STOP_PATIENCE} "
+        f"early_stop_min_epoch={QAT_EARLY_STOP_MIN_EPOCH}"
+    )
+
+    teacher = FloatTeacher(QAT_TEACHER_CKPT).to(DEVICE)
+    student = build_qat_student(QAT_INIT_CKPT)
+    eval_wrapper = StudentEvalWrapper(student)
+    optimizer = torch.optim.AdamW(
+        student.parameters(),
+        lr=QAT_LEARNING_RATE,
+        weight_decay=QAT_WEIGHT_DECAY,
+    )
+
+    QAT_TRAIN_LOG_TXT.parent.mkdir(parents=True, exist_ok=True)
+    log_lines: list[str] = []
+
+    if QAT_EXPORT_ONLY:
+        loaded_epoch, saved_obj = load_saved_qat_state(student)
+        print(f"Loaded saved QAT state from epoch {loaded_epoch}")
+        op_types = export_qdq_onnx(student, QAT_ONNX)
+        onnx_raw_acc, onnx_deploy_acc, onnx_conf_mat = evaluate_onnx_on_npy_dataset(QAT_ONNX, val_ds)
+        export_summary = (
+            f"Export-only QDQ ops: {sorted(op_types)}\n"
+            f"{summarize_onnx_eval('Export-only val', len(val_ds), int(round(onnx_raw_acc * len(val_ds))), int(round(onnx_deploy_acc * len(val_ds))), onnx_conf_mat)}\n"
+        )
+        print(export_summary)
+        log_lines.append(export_summary)
+        save_checkpoint(
+            student,
+            loaded_epoch,
+            base.EvalResult(
+                loss=float(saved_obj.get("loss", 0.0)),
+                raw_acc=float(saved_obj.get("raw_acc", onnx_raw_acc)),
+                raw_conf_mat=onnx_conf_mat.copy(),
+                deploy_acc=float(saved_obj.get("deploy_acc", onnx_deploy_acc)),
+                deploy_conf_mat=onnx_conf_mat.copy(),
+                false_continue=int(saved_obj.get("false_continue", 0)),
+                false_stop=int(saved_obj.get("false_stop", 0)),
+                half_recall=float(saved_obj.get("half_recall", 0.0)),
+                full_recall=float(saved_obj.get("full_recall", 0.0)),
+                abnormal_recall=float(saved_obj.get("abnormal_recall", 0.0)),
+            ),
+            onnx_op_types=op_types,
+        )
+        QAT_TRAIN_LOG_TXT.write_text("\n".join(log_lines), encoding="utf-8")
+        return
+
+    best_result: base.EvalResult | None = None
+    best_epoch = 0
+    best_state_dict: dict[str, torch.Tensor] | None = None
+    bad_epochs = 0
+    observers_frozen = False
+    bn_frozen = False
+
+    for epoch in range(1, QAT_EPOCHS + 1):
+        if (not observers_frozen) and epoch > QAT_OBSERVER_WARMUP_EPOCHS:
+            student.apply(torch.ao.quantization.disable_observer)
+            observers_frozen = True
+            print(f"Observer freeze enabled at epoch {epoch}")
+            log_lines.append(f"Observer freeze enabled at epoch {epoch}")
+        if (not bn_frozen) and epoch >= QAT_FREEZE_BN_EPOCH:
+            student.apply(freeze_bn_stats)
+            bn_frozen = True
+            print(f"BN stats freeze enabled at epoch {epoch}")
+            log_lines.append(f"BN stats freeze enabled at epoch {epoch}")
+
+        train_loss, train_ce, train_kl, train_reg, train_reg_kd = train_one_epoch(
+            student,
+            teacher,
+            train_loader,
+            optimizer,
+        )
+        eval_result = base.evaluate(eval_wrapper, val_loader)
+        epoch_log = (
+            f"Epoch {epoch:03d}/{QAT_EPOCHS} | "
+            f"train_loss={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} "
+            f"reg={train_reg:.4f} reg_kd={train_reg_kd:.4f} "
+            f"| val_loss={eval_result.loss:.4f} raw_acc={eval_result.raw_acc:.4f} "
+            f"deploy_acc={eval_result.deploy_acc:.4f} "
+            f"| stop_err(fc={eval_result.false_continue} fs={eval_result.false_stop}) "
+            f"| deploy_recalls[h={eval_result.half_recall:.3f} f={eval_result.full_recall:.3f} a={eval_result.abnormal_recall:.3f}] "
+            f"| observers={'off' if observers_frozen else 'on'} "
+            f"| bn={'frozen' if bn_frozen else 'train'}"
+        )
+        print(epoch_log)
+        print(base.summarize_confusion_matrix(eval_result.deploy_conf_mat))
+        log_lines.append(epoch_log)
+        log_lines.append(base.summarize_confusion_matrix(eval_result.deploy_conf_mat))
+
+        if base.better_eval(eval_result, best_result):
+            best_result = eval_result
+            best_epoch = epoch
+            best_state_dict = capture_state_dict(student)
+            bad_epochs = 0
+            save_checkpoint(student, epoch, eval_result)
+        else:
+            bad_epochs += 1
+            if epoch >= QAT_EARLY_STOP_MIN_EPOCH and bad_epochs >= QAT_EARLY_STOP_PATIENCE:
+                print("Early stopping triggered.")
+                log_lines.append("Early stopping triggered.")
+                break
+
+    if best_result is None or best_state_dict is None:
+        raise RuntimeError("QAT finished without producing a best checkpoint.")
+
+    student.load_state_dict(best_state_dict, strict=True)
+    op_types = export_qdq_onnx(student, QAT_ONNX)
+    onnx_raw_acc, onnx_deploy_acc, onnx_conf_mat = evaluate_onnx_on_npy_dataset(QAT_ONNX, val_ds)
+
+    summary = base.summarize_best_result(best_epoch, best_result)
+    onnx_summary = (
+        f"QDQ ONNX ops: {sorted(op_types)}\n"
+        f"QDQ ONNX contains BatchNormalization={'BatchNormalization' in op_types} "
+        f"Div={'Div' in op_types}\n"
+        f"{summarize_onnx_eval('QDQ val', len(val_ds), int(round(onnx_raw_acc * len(val_ds))), int(round(onnx_deploy_acc * len(val_ds))), onnx_conf_mat)}"
+    )
+    print("\n" + summary)
+    print(onnx_summary)
+    log_lines.append("")
+    log_lines.append(summary)
+    log_lines.append(onnx_summary)
+    QAT_TRAIN_LOG_TXT.write_text("\n".join(log_lines), encoding="utf-8")
+    save_checkpoint(student, best_epoch, best_result, onnx_op_types=op_types)
+    print(f"Training summary saved to: {QAT_TRAIN_LOG_TXT.resolve()}")
+
+
+if __name__ == "__main__":
+    main()

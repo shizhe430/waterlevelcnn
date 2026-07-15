@@ -13,3 +13,7 @@
 - 2026-07-15: Scanned percentile clipping; 99.45 reached 93.27% external accuracy, with explicit test-selection bias caveat.
 - 2026-07-15: Cross-checked percentile 99.45 on internal val and root hard set; inconsistent performance confirms QAT as the main route.
 - 2026-07-15: Completed evidence-based route ranking without modifying the existing model/training baseline.
+- 2026-07-15: Committed the current float rollback point as `baseline: freeze float origline plus newdata tuned model` (`5ede2a2`).
+- 2026-07-15: Added a separate QAT training/export path in `train_qat_v3_w05_origline_plus_newdata.py` and `run_train_qat_origline_plus_newdata.ps1`.
+- 2026-07-15: Verified the new QAT route locally with py_compile, one-batch train/backprop, and direct QDQ ONNX smoke export.
+- 2026-07-15: The current QDQ export is valid and runnable in ONNX Runtime, but still contains `BatchNormalization` and `Div` nodes from QAT Conv-BN modules.
