@@ -3,7 +3,7 @@
 import onnxruntime as ort, numpy as np, os, sys
 from preprocess_v3 import preprocess_image
 
-ONNX_PATH = 'workspace/v3_w05_final.onnx'
+ONNX_PATH = 'workspace/v3_w05_origline_plus_newdata_tuned.onnx'
 
 if len(sys.argv) < 2:
     print(f'用法: python {sys.argv[0]} "文件夹路径"')

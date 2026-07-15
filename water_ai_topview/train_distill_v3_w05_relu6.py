@@ -21,6 +21,7 @@ Student: MobileNetV3Small，width_mult=0.5，Hardswish→ReLU6，首层 1ch
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +47,12 @@ WIDTH_MULT = float(os.getenv("WIDTH_MULT", "0.5"))    # 关键：默认 0.5
 REG_LOSS_WEIGHT = float(os.getenv("REG_LOSS_WEIGHT", "0.15"))
 SEED = int(os.getenv("SEED", "42"))
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+ORDINAL_SMOOTHING = float(os.getenv("ORDINAL_SMOOTHING", "0.05"))
+KD_DISABLE_LAST_N = int(os.getenv("KD_DISABLE_LAST_N", "8"))
+EARLY_STOP_PATIENCE = int(os.getenv("EARLY_STOP_PATIENCE", "8"))
+EARLY_STOP_MIN_EPOCH = int(
+    os.getenv("EARLY_STOP_MIN_EPOCH", str(max(1, EPOCHS - KD_DISABLE_LAST_N + 1)))
+)
 
 # Data directories
 REVIEWED_ROOT = Path(os.getenv("REVIEWED_ROOT", "processed_dataset_v3_selected_train"))
@@ -59,18 +66,26 @@ STUDENT_ONNX = Path(os.getenv("STUDENT_ONNX", "workspace/v3_w05_relu6_distill_fl
 TRAIN_LOG_TXT = Path(os.getenv("TRAIN_LOG_TXT", "workspace/train_log_v3_w05_relu6_distill.txt"))
 
 CLASS_NAMES = ["no_cup", "low_water", "half", "full", "abnormal"]
+STOP_CLASSES = {2, 3, 4}
 
-# Soft ordinal labels matching the teacher's original training
-SOFT_CLASS_PROBS = torch.tensor(
-    [
-        [1.00, 0.00, 0.00, 0.00, 0.00],
-        [0.00, 0.85, 0.15, 0.00, 0.00],
-        [0.00, 0.20, 0.60, 0.20, 0.00],
-        [0.00, 0.00, 0.20, 0.80, 0.00],
-        [0.00, 0.00, 0.00, 0.00, 1.00],
-    ],
-    dtype=torch.float32,
-)
+DEPLOY_LOW_HALF_SPLIT = float(os.getenv("DEPLOY_LOW_HALF_SPLIT", "0.395"))
+DEPLOY_HALF_FULL_SPLIT = float(os.getenv("DEPLOY_HALF_FULL_SPLIT", "0.665"))
+DEPLOY_RAW_HALF_KEEP_REG = float(os.getenv("DEPLOY_RAW_HALF_KEEP_REG", "0.395"))
+DEPLOY_RAW_FULL_KEEP_REG = float(os.getenv("DEPLOY_RAW_FULL_KEEP_REG", "0.665"))
+DEPLOY_FULL_LOGIT_BIAS = float(os.getenv("DEPLOY_FULL_LOGIT_BIAS", "0.0"))
+
+
+def build_soft_class_probs() -> torch.Tensor:
+    smooth = min(max(ORDINAL_SMOOTHING, 0.0), 0.20)
+    probs = torch.eye(NUM_CLASSES, dtype=torch.float32)
+    if smooth > 0:
+        probs[1] = torch.tensor([0.0, 1.0 - smooth, smooth, 0.0, 0.0], dtype=torch.float32)
+        probs[2] = torch.tensor([0.0, smooth, 1.0 - 2.0 * smooth, smooth, 0.0], dtype=torch.float32)
+        probs[3] = torch.tensor([0.0, 0.0, smooth, 1.0 - smooth, 0.0], dtype=torch.float32)
+    return probs
+
+
+SOFT_CLASS_PROBS = build_soft_class_probs()
 
 # Regression targets (continuous water level per class)
 REG_TARGETS = torch.tensor([0.0, 0.25, 0.5, 1.0, 0.0], dtype=torch.float32)
@@ -95,6 +110,12 @@ AUG_SHIFT = float(os.getenv("AUG_SHIFT", "3.0"))              # 平移 ±3px
 _CIRCLE_MASK: np.ndarray | None = None
 
 
+AUG_BLUR_P = float(os.getenv("AUG_BLUR_P", "0.20"))
+AUG_NOISE_P = float(os.getenv("AUG_NOISE_P", "0.20"))
+AUG_OCCLUDE_P = float(os.getenv("AUG_OCCLUDE_P", "0.15"))
+AUG_OCCLUDE_ON_NORMAL = os.getenv("AUG_OCCLUDE_ON_NORMAL", "0") == "1"
+AUG_REFLECTION_P = float(os.getenv("AUG_REFLECTION_P", "0.20"))
+
 def _get_circle_mask() -> np.ndarray:
     global _CIRCLE_MASK
     if _CIRCLE_MASK is None:
@@ -103,7 +124,7 @@ def _get_circle_mask() -> np.ndarray:
     return _CIRCLE_MASK
 
 
-def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator, label: int) -> np.ndarray:
     """多种轻量增强，模拟真实世界光照/角度/位置变化。
     
     所有变换均在圆形遮罩内进行，变换后重新应用遮罩。
@@ -154,6 +175,49 @@ def _apply_online_augment(arr: np.ndarray, rng: np.random.Generator) -> np.ndarr
                              borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
     # 始终重新应用圆形遮罩
+    if AUG_BLUR_P > 0 and rng.random() < AUG_BLUR_P:
+        ksize = 3 if rng.random() < 0.75 else 5
+        sigma = rng.uniform(0.2, 1.0)
+        arr = cv2.GaussianBlur(arr, (ksize, ksize), sigmaX=sigma, sigmaY=sigma)
+
+    if AUG_NOISE_P > 0 and rng.random() < AUG_NOISE_P:
+        sigma = rng.uniform(0.005, 0.020)
+        noise = rng.normal(0.0, sigma, size=arr.shape).astype(np.float32)
+        arr = np.clip(arr + noise * mask, 0.0, 1.0)
+
+    allow_occlusion = label == 4 or AUG_OCCLUDE_ON_NORMAL
+    if allow_occlusion and AUG_OCCLUDE_P > 0 and rng.random() < AUG_OCCLUDE_P:
+        h, w = arr.shape
+        occ_w = int(rng.integers(max(10, w // 12), max(18, w // 5)))
+        occ_h = int(rng.integers(max(10, h // 12), max(18, h // 5)))
+        edge = rng.choice(["left", "right", "top"])
+        if edge == "left":
+            x0 = int(rng.integers(0, max(1, w // 10)))
+            y0 = int(rng.integers(0, max(1, h - occ_h)))
+        elif edge == "right":
+            x0 = int(rng.integers(max(1, w - occ_w - w // 10), max(1, w - occ_w + 1)))
+            y0 = int(rng.integers(0, max(1, h - occ_h)))
+        else:
+            x0 = int(rng.integers(0, max(1, w - occ_w)))
+            y0 = int(rng.integers(0, max(1, h // 8)))
+        x1 = min(w, x0 + occ_w)
+        y1 = min(h, y0 + occ_h)
+        strength = rng.uniform(0.30, 0.60) if label == 4 else rng.uniform(0.10, 0.20)
+        arr[y0:y1, x0:x1] *= (1.0 - strength)
+
+    if AUG_REFLECTION_P > 0 and rng.random() < AUG_REFLECTION_P:
+        h, w = arr.shape
+        overlay = np.zeros_like(arr, dtype=np.float32)
+        x0 = int(rng.integers(-w // 6, w // 2))
+        y0 = int(rng.integers(0, h // 2))
+        x1 = int(rng.integers(w // 2, w + w // 6))
+        y1 = int(rng.integers(h // 2, h))
+        thickness = int(rng.integers(max(6, w // 24), max(12, w // 12)))
+        highlight = float(rng.uniform(0.12, 0.28))
+        cv2.line(overlay, (x0, y0), (x1, y1), color=highlight, thickness=thickness)
+        overlay = cv2.GaussianBlur(overlay, (0, 0), sigmaX=4.0, sigmaY=4.0)
+        arr = np.clip(arr + overlay * mask, 0.0, 1.0)
+
     circle = _get_circle_mask()
     arr = np.clip(arr, 0.0, 1.0) * circle
     if was_3d:
@@ -194,7 +258,7 @@ class ReviewedNpyDataset(Dataset):
         elif arr.ndim != 3:
             raise ValueError(f"Unexpected npy shape for {path}: {arr.shape}")
         if self.augment:
-            arr = _apply_online_augment(arr, self._rng)
+            arr = _apply_online_augment(arr, self._rng, label)
         arr = np.clip(arr, 0.0, 1.0)
         tensor = torch.from_numpy(arr)
         return tensor, torch.tensor(label, dtype=torch.long)
@@ -385,30 +449,32 @@ class Distiller(nn.Module):
         cls_logits, _ = self.student(x)
         return cls_logits
 
-    def distill_loss(self, x_student, x_teacher, y_true):
-        with torch.no_grad():
-            teacher_logits = self.teacher(x_teacher)
-
+    def distill_loss(self, x_student, x_teacher, y_true, kd_weight_scale: float = 1.0):
         student_logits, student_reg = self.student(x_student)
 
-        # Soft ordinal CE
         soft_targets = SOFT_CLASS_PROBS[y_true].to(student_logits.device)
         log_prob = F.log_softmax(student_logits, dim=1)
         soft_ce_loss = -(soft_targets * log_prob).sum(dim=1).mean()
 
-        # Teacher KL
-        kl_loss = self.kl_loss_fn(
-            F.log_softmax(student_logits / self.temperature, dim=1),
-            F.softmax(teacher_logits / self.temperature, dim=1),
-        )
+        if kd_weight_scale > 0:
+            with torch.no_grad():
+                teacher_logits = self.teacher(x_teacher)
+            kl_loss = self.kl_loss_fn(
+                F.log_softmax(student_logits / self.temperature, dim=1),
+                F.softmax(teacher_logits / self.temperature, dim=1),
+            )
+        else:
+            kl_loss = student_logits.new_zeros(())
 
-        # Regression loss
         reg_loss = F.mse_loss(student_reg, REG_TARGETS[y_true].to(student_logits.device))
-
-        loss = (self.alpha * soft_ce_loss
-                + (1.0 - self.alpha) * (self.temperature ** 2) * kl_loss
-                + REG_LOSS_WEIGHT * reg_loss)
-        return loss, soft_ce_loss.detach(), kl_loss.detach(), student_logits
+        ce_weight = self.alpha if kd_weight_scale > 0 else 1.0
+        kd_weight = (1.0 - self.alpha) * kd_weight_scale
+        loss = (
+            ce_weight * soft_ce_loss
+            + kd_weight * (self.temperature ** 2) * kl_loss
+            + REG_LOSS_WEIGHT * reg_loss
+        )
+        return loss, soft_ce_loss.detach(), kl_loss.detach(), reg_loss.detach(), student_logits
 
 
 # ---------------------------
@@ -431,17 +497,92 @@ def summarize_confusion_matrix(conf_mat: np.ndarray) -> str:
     return "\n".join(lines)
 
 
-def summarize_best_result(best_epoch: int, best_val_acc: float, best_conf_mat: np.ndarray) -> str:
+def summarize_per_class(conf_mat: np.ndarray) -> str:
     per_class_acc = []
     for cls_id in range(NUM_CLASSES):
-        total_cls = best_conf_mat[cls_id].sum()
-        hit_cls = best_conf_mat[cls_id, cls_id]
+        total_cls = conf_mat[cls_id].sum()
+        hit_cls = conf_mat[cls_id, cls_id]
         per_class_acc.append(f"{cls_id}:{(hit_cls / total_cls):.3f}" if total_cls > 0 else f"{cls_id}:nan")
+    return " ".join(per_class_acc)
+
+
+def _safe_recall(conf_mat: np.ndarray, cls_id: int) -> float:
+    total_cls = conf_mat[cls_id].sum()
+    if total_cls <= 0:
+        return 0.0
+    return float(conf_mat[cls_id, cls_id]) / float(total_cls)
+
+
+def board_style_class(logits: np.ndarray, reg: float) -> tuple[int, int]:
+    logits = logits.astype(np.float32).copy()
+    logits[3] += DEPLOY_FULL_LOGIT_BIAS
+    raw = int(np.argmax(logits))
+    final = raw
+    if raw in (1, 2, 3):
+        if raw == 3 and reg >= DEPLOY_RAW_FULL_KEEP_REG:
+            final = 3
+        elif reg >= DEPLOY_HALF_FULL_SPLIT:
+            final = 3
+        elif raw == 2 and reg >= DEPLOY_RAW_HALF_KEEP_REG:
+            final = 2
+        elif reg >= DEPLOY_LOW_HALF_SPLIT:
+            final = 2
+        else:
+            final = 1
+    return raw, final
+
+
+@dataclass
+class EvalResult:
+    loss: float
+    raw_acc: float
+    raw_conf_mat: np.ndarray
+    deploy_acc: float
+    deploy_conf_mat: np.ndarray
+    false_continue: int
+    false_stop: int
+    half_recall: float
+    full_recall: float
+    abnormal_recall: float
+
+
+def better_eval(current: EvalResult, best: EvalResult | None) -> bool:
+    if best is None:
+        return True
+    current_key = (
+        -current.false_continue,
+        current.abnormal_recall,
+        current.full_recall,
+        current.half_recall,
+        current.deploy_acc,
+        -current.false_stop,
+        -current.loss,
+        current.raw_acc,
+    )
+    best_key = (
+        -best.false_continue,
+        best.abnormal_recall,
+        best.full_recall,
+        best.half_recall,
+        best.deploy_acc,
+        -best.false_stop,
+        -best.loss,
+        best.raw_acc,
+    )
+    return current_key > best_key
+
+
+def summarize_best_result(best_epoch: int, best_result: EvalResult) -> str:
     return (
         f"Best epoch: {best_epoch}\n"
-        f"Best val acc: {best_val_acc:.4f}\n"
-        f"Best per-class acc: [{' '.join(per_class_acc)}]\n"
-        f"{summarize_confusion_matrix(best_conf_mat)}\n"
+        f"Best val loss: {best_result.loss:.4f}\n"
+        f"Best raw acc: {best_result.raw_acc:.4f}\n"
+        f"Best deploy acc: {best_result.deploy_acc:.4f}\n"
+        f"Best deploy stop_err: false_continue={best_result.false_continue} false_stop={best_result.false_stop}\n"
+        f"Best deploy recalls: half={best_result.half_recall:.3f} full={best_result.full_recall:.3f} abnormal={best_result.abnormal_recall:.3f}\n"
+        f"Best raw per-class acc: [{summarize_per_class(best_result.raw_conf_mat)}]\n"
+        f"Best deploy per-class acc: [{summarize_per_class(best_result.deploy_conf_mat)}]\n"
+        f"Best deploy conf_mat:\n{summarize_confusion_matrix(best_result.deploy_conf_mat)}\n"
     )
 
 
@@ -457,29 +598,52 @@ def make_student_input(x: torch.Tensor) -> torch.Tensor:
 # ---------------------------
 # Training / evaluation
 # ---------------------------
-def evaluate(distiller: Distiller, loader: DataLoader) -> tuple[float, float, np.ndarray]:
+def evaluate(distiller: Distiller, loader: DataLoader) -> EvalResult:
     distiller.eval()
-    correct = 0
+    raw_correct = 0
+    deploy_correct = 0
     total = 0
     total_loss = 0.0
-    conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
+    raw_conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
+    deploy_conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     ce_loss_fn = nn.CrossEntropyLoss()
     with torch.no_grad():
         for x, y in loader:
             x = x.to(DEVICE, non_blocking=True).float()
             y = y.to(DEVICE, non_blocking=True)
             x_student = make_student_input(x)
-            logits, _ = distiller.student(x_student)
+            logits, reg = distiller.student(x_student)
             loss = ce_loss_fn(logits, y)
             total_loss += loss.item() * x.size(0)
             pred = logits.argmax(dim=1)
-            correct += (pred == y).sum().item()
+            raw_correct += (pred == y).sum().item()
             total += x.size(0)
             y_np = y.detach().cpu().numpy()
             p_np = pred.detach().cpu().numpy()
-            for yt, pt in zip(y_np, p_np):
-                conf_mat[int(yt), int(pt)] += 1
-    return total_loss / max(total, 1), correct / max(total, 1), conf_mat
+            logits_np = logits.detach().cpu().numpy()
+            reg_np = reg.detach().cpu().view(-1).numpy()
+            for idx, (yt, pt) in enumerate(zip(y_np, p_np)):
+                raw_conf_mat[int(yt), int(pt)] += 1
+                _, deploy_pred = board_style_class(logits_np[idx], float(np.clip(reg_np[idx], 0.0, 1.0)))
+                deploy_conf_mat[int(yt), int(deploy_pred)] += 1
+                deploy_correct += int(int(deploy_pred) == int(yt))
+
+    false_continue = int(deploy_conf_mat[2, 0] + deploy_conf_mat[2, 1]
+                         + deploy_conf_mat[3, 0] + deploy_conf_mat[3, 1]
+                         + deploy_conf_mat[4, 0] + deploy_conf_mat[4, 1])
+    false_stop = int(deploy_conf_mat[0, 2:].sum() + deploy_conf_mat[1, 2:].sum())
+    return EvalResult(
+        loss=total_loss / max(total, 1),
+        raw_acc=raw_correct / max(total, 1),
+        raw_conf_mat=raw_conf_mat,
+        deploy_acc=deploy_correct / max(total, 1),
+        deploy_conf_mat=deploy_conf_mat,
+        false_continue=false_continue,
+        false_stop=false_stop,
+        half_recall=_safe_recall(deploy_conf_mat, 2),
+        full_recall=_safe_recall(deploy_conf_mat, 3),
+        abnormal_recall=_safe_recall(deploy_conf_mat, 4),
+    )
 
 
 def evaluate_teacher(teacher: nn.Module, loader: DataLoader) -> tuple[float, float, np.ndarray]:
@@ -508,12 +672,14 @@ def evaluate_teacher(teacher: nn.Module, loader: DataLoader) -> tuple[float, flo
 
 
 def train_one_epoch(distiller: Distiller, loader: DataLoader,
-                    optimizer: torch.optim.Optimizer) -> tuple[float, float, float, float]:
+                    optimizer: torch.optim.Optimizer,
+                    kd_weight_scale: float) -> tuple[float, float, float, float, float]:
     distiller.train()
     distiller.teacher.eval()
     total_loss = 0.0
     total_ce = 0.0
     total_kl = 0.0
+    total_reg = 0.0
     correct = 0
     total = 0
     for x, y in loader:
@@ -523,7 +689,9 @@ def train_one_epoch(distiller: Distiller, loader: DataLoader,
         x_teacher = make_teacher_input(x)
 
         optimizer.zero_grad(set_to_none=True)
-        loss, ce_loss, kl_loss, student_logits = distiller.distill_loss(x_student, x_teacher, y)
+        loss, ce_loss, kl_loss, reg_loss, student_logits = distiller.distill_loss(
+            x_student, x_teacher, y, kd_weight_scale=kd_weight_scale
+        )
         loss.backward()
         if GRAD_CLIP_NORM > 0:
             torch.nn.utils.clip_grad_norm_(distiller.student.parameters(), max_norm=GRAD_CLIP_NORM)
@@ -532,12 +700,13 @@ def train_one_epoch(distiller: Distiller, loader: DataLoader,
         total_loss += loss.item() * x.size(0)
         total_ce += ce_loss.item() * x.size(0)
         total_kl += kl_loss.item() * x.size(0)
+        total_reg += reg_loss.item() * x.size(0)
         pred = student_logits.argmax(dim=1)
         correct += (pred == y).sum().item()
         total += x.size(0)
 
     n = max(total, 1)
-    return total_loss / n, total_ce / n, total_kl / n, correct / n
+    return total_loss / n, total_ce / n, total_kl / n, total_reg / n, correct / n
 
 
 # ---------------------------
@@ -665,13 +834,37 @@ def main():
 
     # 预训练权重加载（默认 IMAGENET，可选指定 checkpoint 文件）
     pretrain_src = os.getenv("PRETRAINED_CKPT", "IMAGENET")
+    pretrain_src = os.getenv("PRETRAINED_CKPT", "IMAGENET")
     if pretrain_src.upper() == "IMAGENET" or pretrain_src == "1":
         load_imagenet_weights(student)
     elif Path(pretrain_src).exists():
         load_pretrained_weights(student, Path(pretrain_src))
 
-    class_weights = compute_class_weights(train_ds)
-    print(f"Class weights: {[f'{w:.3f}' for w in class_weights.tolist()]}")
+    train_counts = np.bincount([label for _, label in train_ds.samples], minlength=NUM_CLASSES)
+    val_counts = np.bincount([label for _, label in val_ds.samples], minlength=NUM_CLASSES)
+    print(f"Train counts: {train_counts.tolist()}")
+    print(f"Val counts:   {val_counts.tolist()}")
+    print(
+        "Deploy metric config: "
+        f"low_half={DEPLOY_LOW_HALF_SPLIT:.3f} "
+        f"half_full={DEPLOY_HALF_FULL_SPLIT:.3f} "
+        f"raw_half_keep={DEPLOY_RAW_HALF_KEEP_REG:.3f} "
+        f"raw_full_keep={DEPLOY_RAW_FULL_KEEP_REG:.3f} "
+        f"full_bias={DEPLOY_FULL_LOGIT_BIAS:.3f}"
+    )
+    print(
+        "Loss config: "
+        f"alpha={ALPHA:.3f} "
+        f"ordinal_smoothing={ORDINAL_SMOOTHING:.3f} "
+        f"kd_disable_last_n={KD_DISABLE_LAST_N} "
+        f"reg_weight={REG_LOSS_WEIGHT:.3f}"
+    )
+    print(
+        "Aug config: "
+        f"blur_p={AUG_BLUR_P:.2f} noise_p={AUG_NOISE_P:.2f} "
+        f"occlude_p={AUG_OCCLUDE_P:.2f} occlude_on_normal={int(AUG_OCCLUDE_ON_NORMAL)} "
+        f"reflection_p={AUG_REFLECTION_P:.2f}"
+    )
 
     distiller = Distiller(student=student, teacher=teacher,
                           temperature=TEMPERATURE, alpha=ALPHA).to(DEVICE)
@@ -679,10 +872,8 @@ def main():
     optimizer = torch.optim.Adam(distiller.student.parameters(),
                                  lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
 
-    best_val_acc = 0.0
+    best_result: EvalResult | None = None
     best_epoch = 0
-    best_conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
-    patience = 8
     bad_epochs = 0
     log_lines = []
 
@@ -691,47 +882,58 @@ def main():
     TRAIN_LOG_TXT.parent.mkdir(parents=True, exist_ok=True)
 
     for epoch in range(1, EPOCHS + 1):
-        train_loss, train_ce, train_kl, train_acc = train_one_epoch(distiller, train_loader, optimizer)
-        val_loss, val_acc, conf_mat = evaluate(distiller, val_loader)
-
-        per_class_acc = []
-        for cls_id in range(NUM_CLASSES):
-            total_cls = conf_mat[cls_id].sum()
-            hit_cls = conf_mat[cls_id, cls_id]
-            per_class_acc.append(f"{cls_id}:{(hit_cls / total_cls):.3f}" if total_cls > 0 else f"{cls_id}:nan")
+        kd_weight_scale = 0.0 if (KD_DISABLE_LAST_N > 0 and epoch > EPOCHS - KD_DISABLE_LAST_N) else 1.0
+        train_loss, train_ce, train_kl, train_reg, train_acc = train_one_epoch(
+            distiller, train_loader, optimizer, kd_weight_scale=kd_weight_scale
+        )
+        eval_result = evaluate(distiller, val_loader)
 
         epoch_log = (
             f"Epoch {epoch:03d}/{EPOCHS} | "
-            f"train_loss={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} train_acc={train_acc:.4f} | "
-            f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} | "
-            f"per_cls=[{' '.join(per_class_acc)}]"
+            f"train_loss={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} reg={train_reg:.4f} "
+            f"train_acc={train_acc:.4f} kd={'on' if kd_weight_scale > 0 else 'off'} | "
+            f"val_loss={eval_result.loss:.4f} raw_acc={eval_result.raw_acc:.4f} deploy_acc={eval_result.deploy_acc:.4f} | "
+            f"stop_err(fc={eval_result.false_continue} fs={eval_result.false_stop}) "
+            f"deploy_recalls[h={eval_result.half_recall:.3f} f={eval_result.full_recall:.3f} a={eval_result.abnormal_recall:.3f}] | "
+            f"deploy_per_cls=[{summarize_per_class(eval_result.deploy_conf_mat)}]"
         )
         print(epoch_log)
-        print(summarize_confusion_matrix(conf_mat))
+        print(summarize_confusion_matrix(eval_result.deploy_conf_mat))
         log_lines.append(epoch_log)
-        log_lines.append(summarize_confusion_matrix(conf_mat))
+        log_lines.append(summarize_confusion_matrix(eval_result.deploy_conf_mat))
 
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
+        if better_eval(eval_result, best_result):
+            best_result = eval_result
             best_epoch = epoch
-            best_conf_mat = conf_mat.copy()
             bad_epochs = 0
             STUDENT_CKPT.parent.mkdir(parents=True, exist_ok=True)
-            torch.save({"student_state_dict": distiller.student.state_dict(),
-                        "val_acc": val_acc, "epoch": epoch}, STUDENT_CKPT)
+            torch.save(
+                {
+                    "student_state_dict": distiller.student.state_dict(),
+                    "epoch": epoch,
+                    "val_loss": eval_result.loss,
+                    "raw_acc": eval_result.raw_acc,
+                    "deploy_acc": eval_result.deploy_acc,
+                    "false_continue": eval_result.false_continue,
+                    "false_stop": eval_result.false_stop,
+                },
+                STUDENT_CKPT,
+            )
         else:
             bad_epochs += 1
-            if bad_epochs >= patience:
+            if epoch >= EARLY_STOP_MIN_EPOCH and bad_epochs >= EARLY_STOP_PATIENCE:
                 print("Early stopping triggered.")
                 log_lines.append("Early stopping triggered.")
                 break
 
     # Load best student and export pure float32 ONNX
+    if best_result is None:
+        raise RuntimeError("Training finished without producing a best checkpoint.")
     checkpoint = torch.load(STUDENT_CKPT, map_location="cpu")
     distiller.student.load_state_dict(checkpoint["student_state_dict"])
     export_student_onnx(distiller.student, STUDENT_ONNX)
 
-    summary = summarize_best_result(best_epoch, best_val_acc, best_conf_mat)
+    summary = summarize_best_result(best_epoch, best_result)
     print("\n" + summary)
     log_lines.append("")
     log_lines.append(summary)

@@ -12,7 +12,7 @@ import onnxruntime as ort, numpy as np, sys
 from preprocess_v3 import preprocess_image
 
 # 当前使用的 ONNX 模型文件
-ONNX_PATH = 'workspace/v3_w05_final.onnx'
+ONNX_PATH = 'workspace/v3_w05_origline_plus_newdata_tuned.onnx'
 
 if len(sys.argv) < 2:
     print(f'用法: python {sys.argv[0]} "图片路径.jpg"')

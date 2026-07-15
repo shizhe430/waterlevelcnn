@@ -32,6 +32,10 @@ RAW_FULL_KEEP_REG = 0.700
 FULL_LOGIT_BIAS = 0.000
 
 
+def format_reg(reg: float | None) -> str:
+    return "n/a" if reg is None else f"{reg:.3f}"
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Evaluate ONNX model on validation and external test sets.")
     parser.add_argument("--onnx", default=DEFAULT_ONNX)
@@ -58,7 +62,7 @@ def parse_args() -> argparse.Namespace:
 
 def board_style_class(
     logits: np.ndarray,
-    reg: float,
+    reg: float | None,
     raw_argmax_only: bool,
     low_half_split: float = LOW_HALF_SPLIT,
     half_full_split: float = HALF_FULL_SPLIT,
@@ -70,7 +74,7 @@ def board_style_class(
     logits[3] += full_logit_bias
     raw = int(np.argmax(logits))
     final = raw
-    if (not raw_argmax_only) and raw in (1, 2, 3):
+    if (not raw_argmax_only) and reg is not None and raw in (1, 2, 3):
         if raw == 3 and reg >= raw_full_keep_reg:
             final = 3
         elif reg >= half_full_split:
@@ -84,12 +88,16 @@ def board_style_class(
     return raw, final
 
 
-def run_onnx(sess: ort.InferenceSession, arr: np.ndarray) -> tuple[np.ndarray, float]:
+def run_onnx(sess: ort.InferenceSession, arr: np.ndarray) -> tuple[np.ndarray, float | None]:
     x = arr[np.newaxis, np.newaxis, :, :].astype(np.float32)
     outputs = sess.run(None, {"input": x})
+    if not outputs:
+        raise RuntimeError("ONNX model produced no outputs")
     logits = np.asarray(outputs[0]).reshape(-1).astype(np.float32)
-    reg = float(np.asarray(outputs[1]).reshape(-1)[0])
-    reg = max(0.0, min(1.0, reg))
+    reg: float | None = None
+    if len(outputs) >= 2:
+        reg = float(np.asarray(outputs[1]).reshape(-1)[0])
+        reg = max(0.0, min(1.0, reg))
     return logits, reg
 
 
@@ -188,14 +196,14 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
         pred_counts[pred] += 1
         total += 1
         correct += int(pred == gt)
-        print(f"{file.name}: gt={gt} raw={raw_pred} pred={pred} reg={reg:.3f}")
+        print(f"{file.name}: gt={gt} raw={raw_pred} pred={pred} reg={format_reg(reg)}")
         if pred != gt:
             error_rows.append({
                 "relpath": file.name,
                 "gt": gt,
                 "raw_pred": raw_pred,
                 "pred": pred,
-                "reg": round(reg, 6),
+                "reg": "" if reg is None else round(reg, 6),
             })
 
     print_summary(f"External test: {root}", total, correct, conf_mat, pred_counts)
@@ -248,14 +256,14 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
             pred_counts[pred] += 1
             total += 1
             correct += int(pred == cls)
-            print(f"{subdir.name}/{file.name}: gt={cls} raw={raw_pred} pred={pred} reg={reg:.3f}")
+            print(f"{subdir.name}/{file.name}: gt={cls} raw={raw_pred} pred={pred} reg={format_reg(reg)}")
             if pred != cls:
                 error_rows.append({
                     "relpath": f"{subdir.name}/{file.name}",
                     "gt": cls,
                     "raw_pred": raw_pred,
                     "pred": pred,
-                    "reg": round(reg, 6),
+                    "reg": "" if reg is None else round(reg, 6),
                 })
 
     if found_layout:
@@ -268,6 +276,8 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
 def main() -> None:
     args = parse_args()
     sess = ort.InferenceSession(str(Path(args.onnx)))
+    if len(sess.get_outputs()) < 2 and not args.raw_argmax_only:
+        print("Detected single-output ONNX; deploy threshold postprocess is skipped and raw argmax is used.")
     normalize_target = args.normalize_target if args.normalize_target > 0 else None
     errors_csv = Path(args.errors_csv) if args.errors_csv else None
 
