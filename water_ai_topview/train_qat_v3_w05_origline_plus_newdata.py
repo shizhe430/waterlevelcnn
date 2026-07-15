@@ -66,25 +66,25 @@ QAT_TEACHER_CKPT = Path(
 QAT_STUDENT_CKPT = Path(
     os.getenv(
         "QAT_STUDENT_CKPT",
-        "workspace/best_v3_w05_origline_plus_newdata_qat_full_int8.pth",
+        "workspace/best_v3_w05_origline_plus_newdata_qat_st_aligned.pth",
     )
 )
 QAT_RAW_ONNX = Path(
     os.getenv(
         "QAT_RAW_ONNX",
-        "workspace/v3_w05_origline_plus_newdata_qat_full_int8_raw_qdq.onnx",
+        "workspace/v3_w05_origline_plus_newdata_qat_st_aligned_raw_qdq.onnx",
     )
 )
 QAT_ONNX = Path(
     os.getenv(
         "QAT_ONNX",
-        "workspace/v3_w05_origline_plus_newdata_qat_full_int8_st.onnx",
+        "workspace/v3_w05_origline_plus_newdata_qat_st_aligned.onnx",
     )
 )
 QAT_TRAIN_LOG_TXT = Path(
     os.getenv(
         "QAT_TRAIN_LOG_TXT",
-        "workspace/train_log_v3_w05_origline_plus_newdata_qat_full_int8.txt",
+        "workspace/train_log_v3_w05_origline_plus_newdata_qat_st_aligned.txt",
     )
 )
 
@@ -217,6 +217,43 @@ def build_signed_int8_backend_config():
     return backend
 
 
+def align_relu6_observers_with_st(qat_student: torch.fx.GraphModule) -> int:
+    """Quantize bounded ReLU6 outputs once, matching ST's fused Conv+ReLU6."""
+    rewrites: list[tuple[torch.fx.Node, torch.fx.Node, torch.fx.Node]] = []
+    for relu6_node in qat_student.graph.nodes:
+        if relu6_node.op != "call_module":
+            continue
+        if not isinstance(qat_student.get_submodule(relu6_node.target), nn.ReLU6):
+            continue
+        pre_observer = relu6_node.args[0]
+        post_users = list(relu6_node.users)
+        if (
+            not isinstance(pre_observer, torch.fx.Node)
+            or pre_observer.op != "call_module"
+            or not isinstance(qat_student.get_submodule(pre_observer.target), FakeQuantize)
+            or len(post_users) != 1
+            or post_users[0].op != "call_module"
+            or not isinstance(qat_student.get_submodule(post_users[0].target), FakeQuantize)
+        ):
+            raise RuntimeError(f"Unexpected QAT graph around ReLU6 node {relu6_node.target}")
+        post_observer = post_users[0]
+        if qat_student.get_submodule(pre_observer.target) is not qat_student.get_submodule(
+            post_observer.target
+        ):
+            raise RuntimeError(f"ReLU6 observers are not shared at {relu6_node.target}")
+        rewrites.append((relu6_node, pre_observer, post_observer))
+
+    for relu6_node, pre_observer, post_observer in rewrites:
+        relu6_node.replace_input_with(pre_observer, pre_observer.args[0])
+        setattr(qat_student, post_observer.target, build_qconfig().activation())
+        qat_student.graph.erase_node(pre_observer)
+        delattr(qat_student, pre_observer.target)
+
+    qat_student.graph.lint()
+    qat_student.recompile()
+    return len(rewrites)
+
+
 def build_qat_student(init_ckpt: Path) -> nn.Module:
     student = base.V3SmallReLU6Student(
         num_classes=base.NUM_CLASSES,
@@ -231,6 +268,9 @@ def build_qat_student(init_ckpt: Path) -> nn.Module:
         example_inputs,
         backend_config=build_signed_int8_backend_config(),
     )
+    relu6_rewrites = align_relu6_observers_with_st(qat_student)
+    if relu6_rewrites != 19:
+        raise RuntimeError(f"Expected 19 ReLU6 observer rewrites, got {relu6_rewrites}.")
     activation_fake_quants = [
         name
         for name, module in qat_student.named_modules()
@@ -472,11 +512,17 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         dynamic_axes=None,
     )
     cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
+    activation_q_count = int(cleanup["op_counts"].get("QuantizeLinear", 0))
+    if activation_q_count != 49:
+        raise RuntimeError(
+            f"Expected 49 ST-aligned activation Q nodes, got {activation_q_count}."
+        )
     print(f"Raw full-QDQ ONNX: {QAT_RAW_ONNX.resolve()}")
     print(f"ST-clean full-QDQ ONNX: {onnx_path.resolve()}")
     print(
         "ST cleanup: "
         f"canonicalized={cleanup['canonicalized_qdq_inputs']} "
+        f"activation_q={activation_q_count} "
         f"max_error={cleanup['max_abs_error']:.8g}"
     )
 

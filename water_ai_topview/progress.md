@@ -25,3 +25,9 @@
 - 2026-07-15: Verified one-batch forward/backward with finite gradients and 48 activation fake-quant modules.
 - 2026-07-15: Verified clean full-QDQ smoke export: no BN/Div, input QDQ present, all 37 weights stored as int8 initializer->DQ, and exact pre/post-cleanup outputs.
 - 2026-07-15: Updated the PowerShell runner to isolated `qat_full_int8` artifacts, 20-epoch cap, and post-freeze-only checkpoint selection.
+- 2026-07-15: Evaluated the trained full-QDQ model: internal raw 98.15%, external raw 81.41%, with 99/123 class-2 images collapsing to class 1.
+- 2026-07-15: Started activation-QDQ sensitivity analysis; success requires external class-2 recovery without sacrificing internal val or broad MCU speed.
+- 2026-07-15: Compared exact graphs: QAT has 68 activation Q points, ST PTQ has 49; 19 extra points are the ReLU6 pre-quantizers sharing contaminated scales with post-clip observers.
+- 2026-07-15: Rejected post-training scale surgery after it collapsed external raw to 22.76%; will align observers before retraining from float.
+- 2026-07-15: Implemented pre-training FX rewrite for all 19 ReLU6 paths and isolated outputs under new `qat_st_aligned` artifact names.
+- 2026-07-15: Verified aligned graph contract: 0 pre-ReLU6 observers, 49 clean activation Q nodes, post-clip scales <= 6/255, finite backward gradients, and exact ONNX cleanup.

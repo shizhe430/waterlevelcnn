@@ -5,6 +5,15 @@
 - The same classification-only float graph matches dual-output raw argmax, so export correctness is established.
 - The classification-only per-channel QDQ graph still gives 74.68% externally, so the regression head is not the cause.
 - High internal INT8 validation with low external INT8 accuracy indicates quantization amplifies a fragile domain-dependent feature boundary.
+- The trained full-activation QAT graph does not solve the domain boundary: external raw is `508/624 = 81.41%`, and postprocess is slightly worse at `501/624 = 80.29%`.
+- Full-QAT external raw confusion is class2 `[0, 99, 24, 0, 0]`; postprocess is not the root cause.
+- Exact graph mismatch found: full-QAT has 68 activation Q nodes versus ST PTQ's 49. Each ReLU6 path has QDQ both before and after clipping, with a shared observer; ST quantizes only the clipped output.
+- Shared pre/post ReLU6 observers produce coarse clipped-output scales (`0.04-0.068` in several layers) instead of the expected `6/255 = 0.02353`, directly reducing bounded-activation precision.
+- A post-training ONNX rewrite is invalid: changing 18 Conv-ReLU6 paths and scales after weights adapted to the old simulation dropped external raw to 22.76%. The correction must be present during QAT from the float checkpoint.
+- FX graph rewrite now removes all 19 pre-ReLU6 fake-quant nodes and gives each post-ReLU6 output its own observer before training.
+- The corrected smoke export has exactly 49 activation QuantizeLinear nodes, matching the ST PTQ topology, with no pre-ReLU6 fake quantizers.
+- Corrected post-ReLU6 scales are `0.00890-0.02353`; bounded outputs now receive at least the expected 8-bit precision instead of the previous `0.04-0.068` coarse steps.
+- One-batch forward/backward on the rewritten graph has finite gradients, and raw-to-clean ONNX remains exactly equivalent.
 
 ## Open Questions
 - Which layer first develops material float-vs-QDQ activation drift?

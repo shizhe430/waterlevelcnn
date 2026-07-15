@@ -13,8 +13,11 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - [completed] Rank recovery routes by expected accuracy, MCU cost, and implementation risk.
 - [completed] Diagnose the first QAT route and prove it quantized weights but not activations.
 - [completed] Implement true signed-affine full-activation QAT and clean ST QDQ export.
-- [pending] Run the full QAT training command and verify the exact final ONNX on val and `teste`.
-- [pending] Confirm ST Developer Cloud recognizes/benchmarks the clean QDQ artifact.
+- [completed] Run full QAT and verify the exact ONNX: val remains high but external class 2 collapses.
+- [completed] Localize harmful activation QDQ boundaries: shared pre/post ReLU6 observers add 19 coarse quantizers.
+- [completed] Implement ST-aligned ReLU6 QAT topology and verify graph/backward/export contracts.
+- [pending] Train the ST-aligned QAT model and verify val, `teste`, graph, and MCU cost.
+- [pending] Confirm ST Developer Cloud recognizes/benchmarks the resulting artifact.
 
 ## Baseline Facts
 - Float raw external accuracy: 592/624 = 94.87%.
@@ -22,6 +25,7 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - Per-channel INT8 internal val accuracy: 798/813 = 98.15%.
 - Per-tensor INT8 is unusable; increasing calibration to 500 did not solve the issue.
 - Removing the regression head did not improve classifier-only PTQ accuracy.
+- Full-activation QAT clean QDQ: internal raw `98.15%`, external raw `81.41%`; true class 2 is `24/123`, with `99` samples becoming class 1.
 
 ## Errors Encountered
 - Session catchup default path under `.codex` was absent; actual skill is under `.agents`.
@@ -34,3 +38,4 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - Initial full-QAT guard expected 50 unique activation fake-quant modules; FX shares observers across residual paths, so the actual unique count is 48 (78 graph insertion points). Guard corrected to reject only counts below 40.
 - Direct ONNX-layer Conv/BN folding accumulated floating-point order differences and changed random-sample decisions; that route was removed. Conv/BN is now folded in the PyTorch export module before ONNX generation.
 - Final graph-contract check was initially launched in parallel with artifact generation and read before the file existed; rerunning it after generation passed.
+- Rewriting all ReLU6 QDQ scales directly in the already-trained QAT ONNX collapsed accuracy; existing weights have adapted to the old coarse scales, so observer alignment must happen before retraining from the float baseline.
