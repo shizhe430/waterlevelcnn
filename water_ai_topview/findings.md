@@ -1,6 +1,13 @@
 # Findings
 
 ## Established Evidence
+- ST Edge AI Core reproduces the cloud failure on the old aligned artifact: analysis stops with `TOOL ERROR: list index out of range`.
+- Root causes in the QAT QDQ encoding were scalar activation Q/DQ nodes carrying `axis=1` and 37 INT32 bias DQ nodes omitting the optional zero-point that ST's parser expects as a third input.
+- The compatible cleanup removes scalar activation axes, adds 37 explicit INT32 bias zero-points, merges 8 duplicate DQ nodes, and removes unused initializers. Its QDQ counts now match ST PTQ: 49 Q and 123 DQ.
+- Local ST Edge AI `analyze` and host `validate` pass on `v3_w05_origline_plus_newdata_qat_st_compatible.onnx`; ST recognizes int8 input and both int8 outputs.
+- ST analyze reports 17.83 MMAC, 282.98 KiB weights, 588.04 KiB activations, and 626,332 B total RAM estimate for the STM32H7 runtime summary.
+- Full 624-image ST C-model execution gives raw `590/624 = 94.55%` and deploy `603/624 = 96.63%`, versus ONNX raw/deploy `595/624 = 95.35%` and `609/624 = 97.60%`.
+- Thresholds selected only on the internal ST C-model validation set (`0.320/0.635`) overfit and reduce external deploy accuracy to `588/624`; keep production `0.395/0.665`.
 - The final ST-aligned QAT ONNX reaches `595/624 = 95.35%` raw and `609/624 = 97.60%` with the production deploy policy on the external subdirectory set.
 - Its exact internal ONNX result is `481/486 = 98.97%` raw and `480/486 = 98.77%` deploy.
 - The aligned graph contract is confirmed on the trained artifact: 49 QuantizeLinear, 131 DequantizeLinear, 34 Conv, 3 Gemm, and no BatchNormalization or Div.

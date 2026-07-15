@@ -78,7 +78,7 @@ QAT_RAW_ONNX = Path(
 QAT_ONNX = Path(
     os.getenv(
         "QAT_ONNX",
-        "workspace/v3_w05_origline_plus_newdata_qat_st_aligned.onnx",
+        "workspace/v3_w05_origline_plus_newdata_qat_st_compatible.onnx",
     )
 )
 QAT_TRAIN_LOG_TXT = Path(

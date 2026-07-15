@@ -21,7 +21,7 @@ CLASS_IDS = [0, 1, 2, 3, 4]
 NUM_CLASSES = 5
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
-DEFAULT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_aligned.onnx"
+DEFAULT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_compatible.onnx"
 DEFAULT_VAL_ROOT = "processed_dataset_v3_selected_test_keep"
 DEFAULT_EXTERNAL_ROOT = r"C:\Users\heshizhe\Desktop\teste"
 

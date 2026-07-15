@@ -12,7 +12,7 @@ $env:QAT_INIT_CKPT = "workspace/best_v3_w05_origline_plus_newdata_tuned.pth"
 $env:QAT_TEACHER_CKPT = "workspace/best_v3_w05_origline_plus_newdata_tuned.pth"
 $env:QAT_STUDENT_CKPT = "workspace/best_v3_w05_origline_plus_newdata_qat_st_aligned.pth"
 $env:QAT_RAW_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_aligned_raw_qdq.onnx"
-$env:QAT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_aligned.onnx"
+$env:QAT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_compatible.onnx"
 $env:QAT_TRAIN_LOG_TXT = "workspace/train_log_v3_w05_origline_plus_newdata_qat_st_aligned.txt"
 
 $env:QAT_EPOCHS = "20"

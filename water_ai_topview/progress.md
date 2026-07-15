@@ -36,3 +36,9 @@
 - 2026-07-15: Found and fixed stale deploy thresholds in `evaluate_onnx_sets.py`; defaults now reproduce the training policy and current model.
 - 2026-07-15: Updated `test_folder.py` and `test_single.py` to load the aligned QAT model and report both raw and deploy predictions.
 - 2026-07-15: Compared the separate 35-image root hard set: float raw `68.57%` versus aligned-QAT raw `65.71%`; its weakness predates QAT and remains concentrated at low/half.
+- 2026-07-15: Reproduced ST's `list index out of range` locally on the old aligned QDQ artifact.
+- 2026-07-15: Matched QDQ encoding to ST PTQ: removed invalid scalar axes, added all 37 explicit bias zero-points, merged 8 duplicate DQ nodes, and pruned unused initializers.
+- 2026-07-15: Generated `v3_w05_origline_plus_newdata_qat_st_compatible.onnx`; ONNX cleanup comparison remains exact and internal/external ONNX accuracy is unchanged.
+- 2026-07-15: ST Edge AI local analyze and host validation pass; model is recognized as int8 with 17.83 MMAC, 282.98 KiB weights, and 588.04 KiB activations.
+- 2026-07-15: Ran the ST compiled C-model over all 624 external images: raw `94.55%`, deploy `96.63%`.
+- 2026-07-15: Rejected ST-val-only threshold retuning because it overfit and reduced external accuracy; retained `0.395/0.665`.

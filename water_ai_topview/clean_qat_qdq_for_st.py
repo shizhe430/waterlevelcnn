@@ -28,7 +28,7 @@ def _constant_values(model: onnx.ModelProto) -> dict[str, np.ndarray]:
 
 
 def canonicalize_per_tensor_qdq(model: onnx.ModelProto) -> int:
-    """Fix PyTorch 2.0 exports that encode per-tensor params as shape [1]."""
+    """Match ORT/ST's scalar QDQ form for per-tensor quantization."""
     values = _constant_values(model)
     producers = {output: node for node in model.graph.node for output in node.output}
 
@@ -39,11 +39,34 @@ def canonicalize_per_tensor_qdq(model: onnx.ModelProto) -> int:
         return values.get(current)
 
     replacements: dict[tuple[str, str], str] = {}
+    existing_names = set(values)
+    name_index = 0
+
+    def unique_initializer_name(label: str) -> str:
+        nonlocal name_index
+        while True:
+            name = f"st_qdq.{label}.{name_index}"
+            name_index += 1
+            if name not in existing_names:
+                existing_names.add(name)
+                return name
+
     changed = 0
     for node in model.graph.node:
         if node.op_type not in {"QuantizeLinear", "DequantizeLinear"}:
             continue
-        if any(attr.name == "axis" for attr in node.attribute):
+        scale = resolve(node.input[1]) if len(node.input) > 1 else None
+        data = resolve(node.input[0]) if node.input else None
+        axis_attr = next((attr for attr in node.attribute if attr.name == "axis"), None)
+        if scale is None or scale.size != 1:
+            continue
+        # axis=0 with a one-channel weight is still per-channel quantization.
+        if axis_attr is not None and axis_attr.i == 0:
+            continue
+        if axis_attr is not None:
+            node.attribute.remove(axis_attr)
+            changed += 1
+        if node.op_type == "DequantizeLinear" and data is not None and data.dtype == np.int32:
             continue
         for index, label in ((1, "scale"), (2, "zero_point")):
             if len(node.input) <= index:
@@ -54,7 +77,7 @@ def canonicalize_per_tensor_qdq(model: onnx.ModelProto) -> int:
             key = (node.input[index], label)
             new_name = replacements.get(key)
             if new_name is None:
-                new_name = f"st_qdq.{label}.{len(replacements)}"
+                new_name = unique_initializer_name(label)
                 model.graph.initializer.append(
                     numpy_helper.from_array(np.asarray(value).reshape(()), name=new_name)
                 )
@@ -64,12 +87,102 @@ def canonicalize_per_tensor_qdq(model: onnx.ModelProto) -> int:
     return changed
 
 
+def _add_explicit_qdq_zero_points(model: onnx.ModelProto) -> int:
+    values = _constant_values(model)
+    existing_names = set(values)
+    added = 0
+    for node in model.graph.node:
+        if node.op_type not in {"QuantizeLinear", "DequantizeLinear"} or len(node.input) != 2:
+            continue
+        data = values.get(node.input[0])
+        scale = values.get(node.input[1])
+        if data is None or scale is None or not np.issubdtype(data.dtype, np.integer):
+            continue
+        index = added
+        name = f"st_qdq.explicit_zero_point.{index}"
+        while name in existing_names:
+            index += 1
+            name = f"st_qdq.explicit_zero_point.{index}"
+        existing_names.add(name)
+        zero_point = np.zeros(np.asarray(scale).shape, dtype=data.dtype)
+        model.graph.initializer.append(numpy_helper.from_array(zero_point, name=name))
+        node.input.append(name)
+        added += 1
+    return added
+
+
 def _optimize_basic(source: Path, target: Path) -> None:
     options = ort.SessionOptions()
     options.log_severity_level = 3
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     options.optimized_model_filepath = str(target)
     ort.InferenceSession(str(source), options, providers=["CPUExecutionProvider"])
+
+
+def _remove_unused_initializers(model: onnx.ModelProto) -> int:
+    used = {name for node in model.graph.node for name in node.input}
+    kept = [tensor for tensor in model.graph.initializer if tensor.name in used]
+    removed = len(model.graph.initializer) - len(kept)
+    del model.graph.initializer[:]
+    model.graph.initializer.extend(kept)
+    return removed
+
+
+def _deduplicate_dequantize_nodes(model: onnx.ModelProto) -> int:
+    values = _constant_values(model)
+    graph_outputs = {output.name for output in model.graph.output}
+    canonical: dict[tuple[object, ...], str] = {}
+    replacements: dict[str, str] = {}
+    kept = []
+
+    def tensor_key(name: str) -> tuple[object, ...]:
+        value = np.asarray(values[name])
+        return value.dtype.str, tuple(value.shape), value.tobytes()
+
+    for node in model.graph.node:
+        if (
+            node.op_type != "DequantizeLinear"
+            or node.output[0] in graph_outputs
+            or any(name not in values for name in node.input[1:])
+        ):
+            kept.append(node)
+            continue
+        key = (
+            node.input[0],
+            tuple(tensor_key(name) for name in node.input[1:]),
+            tuple(attr.SerializeToString() for attr in node.attribute),
+        )
+        existing_output = canonical.get(key)
+        if existing_output is None:
+            canonical[key] = node.output[0]
+            kept.append(node)
+        else:
+            replacements[node.output[0]] = existing_output
+
+    if not replacements:
+        return 0
+    for node in kept:
+        for index, name in enumerate(node.input):
+            while name in replacements:
+                name = replacements[name]
+            node.input[index] = name
+    del model.graph.node[:]
+    model.graph.node.extend(kept)
+    return len(replacements)
+
+
+def _validate_st_qdq_axes(model: onnx.ModelProto) -> None:
+    values = _constant_values(model)
+    invalid = []
+    for node in model.graph.node:
+        if node.op_type not in {"QuantizeLinear", "DequantizeLinear"}:
+            continue
+        scale = values.get(node.input[1]) if len(node.input) > 1 else None
+        axis_attr = next((attr for attr in node.attribute if attr.name == "axis"), None)
+        if scale is not None and scale.size == 1 and axis_attr is not None and axis_attr.i != 0:
+            invalid.append(node.name or node.output[0])
+    if invalid:
+        raise ValueError(f"ST-incompatible scalar QDQ axis on nodes: {invalid[:5]}")
 
 
 def _compare_outputs(
@@ -125,6 +238,7 @@ def clean_qat_qdq_for_st(source: Path, target: Path) -> dict[str, object]:
             "QAT Conv-BN must be folded in PyTorch before ONNX cleanup."
         )
     canonicalized = canonicalize_per_tensor_qdq(model)
+    explicit_zero_points = _add_explicit_qdq_zero_points(model)
     onnx.checker.check_model(model)
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -132,6 +246,15 @@ def clean_qat_qdq_for_st(source: Path, target: Path) -> dict[str, object]:
         normalized_path = Path(temp_dir) / "normalized.onnx"
         onnx.save(model, str(normalized_path))
         _optimize_basic(normalized_path, target)
+
+        optimized = onnx.load(str(target))
+        canonicalized += canonicalize_per_tensor_qdq(optimized)
+        explicit_zero_points += _add_explicit_qdq_zero_points(optimized)
+        deduplicated_dq = _deduplicate_dequantize_nodes(optimized)
+        removed_unused = _remove_unused_initializers(optimized)
+        _validate_st_qdq_axes(optimized)
+        onnx.checker.check_model(optimized)
+        onnx.save(optimized, str(target))
 
         input_shape = tuple(
             dim.dim_value
@@ -145,6 +268,7 @@ def clean_qat_qdq_for_st(source: Path, target: Path) -> dict[str, object]:
 
     cleaned = onnx.load(str(target))
     onnx.checker.check_model(cleaned)
+    _validate_st_qdq_axes(cleaned)
     op_counts = Counter(node.op_type for node in cleaned.graph.node)
     if op_counts["BatchNormalization"] or op_counts["Div"]:
         raise ValueError("Cleaned graph still contains BatchNormalization or Div.")
@@ -164,6 +288,9 @@ def clean_qat_qdq_for_st(source: Path, target: Path) -> dict[str, object]:
         )
     return {
         "canonicalized_qdq_inputs": canonicalized,
+        "explicit_zero_points": explicit_zero_points,
+        "deduplicated_dq_nodes": deduplicated_dq,
+        "removed_unused_initializers": removed_unused,
         "max_abs_error": max_abs_error,
         "argmax_mismatches": argmax_mismatches,
         "max_reg_error": max_reg_error,
@@ -179,6 +306,9 @@ def main() -> None:
     result = clean_qat_qdq_for_st(args.source, args.target)
     print(f"ST QDQ model: {args.target.resolve()}")
     print(f"Canonicalized QDQ inputs: {result['canonicalized_qdq_inputs']}")
+    print(f"Added explicit zero-points: {result['explicit_zero_points']}")
+    print(f"Deduplicated DQ nodes: {result['deduplicated_dq_nodes']}")
+    print(f"Removed unused initializers: {result['removed_unused_initializers']}")
     print(f"Max cleanup error: {result['max_abs_error']:.8g}")
     print(
         "Cleanup decision check: "
