@@ -510,6 +510,7 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         input_names=["input"],
         output_names=["logits", "reg"],
         dynamic_axes=None,
+        dynamo=False,
     )
     cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
     activation_q_count = int(cleanup["op_counts"].get("QuantizeLinear", 0))

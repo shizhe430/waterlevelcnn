@@ -1,6 +1,12 @@
 # Findings
 
 ## Established Evidence
+- `best_v3_w05_origline_plus_newdata_qat_st_aligned.pth` is a full FX-QAT checkpoint (`model_state_dict` has 882 entries, best epoch 3), not a plain `V3SmallReLU6Student` state dict. Export must reconstruct the prepared FX graph before loading it.
+- The existing QAT exporter already provides the correct PyTorch-side 34-layer Conv-BN fold. A clean float export can reuse that fold, replace activation `FakeQuantize` modules with identity, and omit weight fake-quant calls before applying ORT static quantization exactly once.
+- The current ST-compatible QAT artifact is not a fully integer X-CUBE-AI execution despite int8 I/O: 11/34 Conv layers fall back to FP32, with MAC types `62.5% s8*s8`, `29.7% f32*f32`, and additional s8/f32 conversions.
+- This mixed execution raises compiled activations from old PTQ `157,884 B` to QAT `602,148 B`, compiled weights from `182,008 B` to `289,768 B`, total RAM from `176,920 B` to `626,332 B`, and Flash from `234,712 B` to `366,337 B`.
+- Parameter count is identical (`172,390`), proving the resource increase is compiler mapping/fallback rather than a larger neural network.
+- A fresh X-CUBE-AI analysis of the old PTQ per-channel artifact still gives `99.8% s8*s8`, `167,280 B` activations, and `186,916 B` total RAM. Per-channel quantization itself is therefore not the cause of the QAT resource increase.
 - ST Edge AI Core reproduces the cloud failure on the old aligned artifact: analysis stops with `TOOL ERROR: list index out of range`.
 - Root causes in the QAT QDQ encoding were scalar activation Q/DQ nodes carrying `axis=1` and 37 INT32 bias DQ nodes omitting the optional zero-point that ST's parser expects as a third input.
 - The compatible cleanup removes scalar activation axes, adds 37 explicit INT32 bias zero-points, merges 8 duplicate DQ nodes, and removes unused initializers. Its QDQ counts now match ST PTQ: 49 Q and 123 DQ.
@@ -34,6 +40,19 @@
 
 ## Repository State
 - Existing user/workflow changes are present in the main training and evaluation scripts; preserve them.
+- No reusable ORT `quantize_static` script currently exists in the repository; the previous PTQ artifacts were generated externally/by ST tooling, so this follow-up needs a small reproducible local packager.
+- The 500-image calibration NPZ stores float32 NCHW data under key `input`, matching the clean ONNX input contract.
+- The main environment is `onnx 1.14.0 + onnxruntime 1.23.2`; importing ORT quantization fails on the missing `TensorProto.INT4` enum. The existing isolated `%TEMP%/codex_onnx117` package is available and must be injected through `PYTHONPATH` for packaging without changing the training environment.
+- The prepared model contains 34 QAT Conv-BN modules, 3 QAT Linear modules, and 94 FakeQuantize modules. After folding Conv-BN, recursively replacing FakeQuantize children with `Identity` disables both activation simulation and QAT weight rounding while preserving the learned raw weights for one subsequent ORT quantization pass.
+- The clean QAT-weight float export succeeds with 34 Conv and 3 Gemm and no QDQ/BN. Both 500-image MinMax candidates reproduce the old PTQ graph topology exactly: 34 Conv, 3 Gemm, 49 QuantizeLinear, 123 DequantizeLinear, and no explicit Clip/Relu nodes after preprocessing.
+- Accuracy rejects scale re-calibration as the final route. PerTensor gives internal/external deploy `24.28%/13.62%`; PerChannel gives `96.30%/91.67%`. The clean QAT-weight float reference itself is `98.15%/95.51%`, below the current QAT QDQ external deploy reference `97.60%`.
+- The next route must preserve the trained QAT QDQ values and only change compiler-facing graph structure. Clip/ReLU immediately before signed-affine Q with zero-point `-128` is potentially redundant because Q saturation already enforces a nonnegative bounded output.
+- All 24 explicit activations satisfy the fold proof: each has exactly one QuantizeLinear consumer, every zero-point is `-128`, every Clip minimum is zero, and each quantized maximum is no greater than the Clip maximum 6. Folding 19 Clip and 5 Relu nodes produces the old PTQ operator topology while retaining every trained QAT scale and weight.
+- The folded model exactly matches the original QAT artifact on all 486 internal val plus 624 external images: maximum logits error `0`, maximum regression error `0`, zero argmax differences. Accuracy remains internal deploy `480/486 = 98.77%` and external deploy `609/624 = 97.60%`.
+- X-CUBE-AI 10.2 analysis of the folded model succeeds as `ss/sa per channel`: all Conv/Dense kernels map to `smul_s8_s8`, integer MAC share is `99.8%`, activations are `167,280 B`, total RAM `187,088 B`, and total Flash `259,024 B`.
+- The separate 35-image root hard set remains `21/35 = 60.00%` deploy, identical to the original aligned QAT result; folding introduces no hard-set regression.
+- X-CUBE-AI host C-model validation on all 624 external images exactly preserves decisions: raw `595/624 = 95.35%`, deploy `609/624 = 97.60%`, with the same confusion matrices as ONNX Runtime.
+- Final deploy artifact is `workspace/v3_w05_origline_plus_newdata_qat_st_pure_int8.onnx` (SHA256 `64D934A0607BB3BADA1D6CE9494356F0DD2EA3185F02C65F0781383901321C18`). Repacked/recalibrated candidates are rejected and must not be deployed.
 - No existing QAT/FakeQuant implementation was found by source search.
 - Current model is defined directly in `train_distill_v3_w05_relu6.py` and exported from the same class, which makes a separate fine-tuning script feasible without changing the baseline path.
 
@@ -101,6 +120,13 @@
 - Use a short observer warm-up, then freeze observers and BatchNorm statistics; continue low-LR fake-quant fine-tuning.
 - Distill from the frozen current float student so QAT preserves the already-good external decision function.
 - Select checkpoints on simulated-INT8 validation behavior, not float validation accuracy.
-- Export a clean QDQ ONNX with frozen scales and evaluate that exact ONNX before X-CUBE-AI; do not run a second PTQ pass over the QAT model.
+- Export a clean QDQ ONNX with frozen scales and evaluate that exact ONNX before X-CUBE-AI. Because the present QAT QDQ topology demonstrably falls back to FP32 in X-CUBE-AI, a controlled ORT re-packaging experiment from QAT-trained float weights is now required; accept it only if both accuracy and pure-INT8 ST mapping pass.
 - Keep the regression head during QAT unless deployment explicitly drops it; it is only 128 extra weights/MACs and was proven not to cause the PTQ collapse.
 - Checkpoint selection now starts only after both activation observers and BatchNorm statistics are frozen, preventing an unstable pre-freeze epoch from becoming the final deployment model.
+
+## ESP-DL Packaging Follow-up
+- Preserving only a subset of output configs was not enough. The useful ESP-DL candidate came from overwriting all activation output configs and their dominated master configs with raw QAT activation scales.
+- For this model, projecting QAT activation scales to power-of-two values was a dead end. `pow2-nearest + include-dominated + zero offset` dropped external `teste` to `47.60%`.
+- Reusing QAT weight scales was also a dead end. `raw + include-dominated + include-weight-qat` reduced external `teste` from `97.12%` to `94.23%`.
+- Best current packaging candidate: `workspace/espdl_p4/waterlevel_v3_qat_act_raw_dom.espdl`, with internal val `474/486 = 97.53%` and external `606/624 = 97.12%`.
+- The ESP32P4 project `models/` directory now contains the selected candidate alongside the older `waterlevel_v3_from_qat_float_int8` baseline.

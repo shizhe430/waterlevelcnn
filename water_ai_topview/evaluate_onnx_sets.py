@@ -16,12 +16,13 @@ import numpy as np
 import onnxruntime as ort
 
 from preprocess_v3 import preprocess_image
+from preprocess_p4like import preprocess_image_p4like
 
 CLASS_IDS = [0, 1, 2, 3, 4]
 NUM_CLASSES = 5
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
-DEFAULT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_compatible.onnx"
+DEFAULT_ONNX = "workspace/v3_w05_origline_plus_newdata_qat_st_pure_int8.onnx"
 DEFAULT_VAL_ROOT = "processed_dataset_v3_selected_test_keep"
 DEFAULT_EXTERNAL_ROOT = r"C:\Users\heshizhe\Desktop\teste"
 
@@ -42,6 +43,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--val-root", default=DEFAULT_VAL_ROOT)
     parser.add_argument("--external-root", default=DEFAULT_EXTERNAL_ROOT)
     parser.add_argument("--normalize-target", type=float, default=0.0)
+    parser.add_argument(
+        "--preprocess-mode",
+        choices=("opencv", "p4like"),
+        default="opencv",
+        help="Use p4like for PC checks that must match the ESP32-P4/ST firmware preprocessing.",
+    )
     parser.add_argument("--low-half-split", type=float, default=LOW_HALF_SPLIT)
     parser.add_argument("--half-full-split", type=float, default=HALF_FULL_SPLIT)
     parser.add_argument("--raw-half-keep-reg", type=float, default=RAW_HALF_KEEP_REG)
@@ -58,6 +65,16 @@ def parse_args() -> argparse.Namespace:
         help="Skip the board-style 1/2/3 postprocess and only use raw argmax.",
     )
     return parser.parse_args()
+
+
+def preprocess_external_image(
+    file: Path,
+    preprocess_mode: str,
+    normalize_target: float | None,
+) -> np.ndarray | None:
+    if preprocess_mode == "p4like":
+        return preprocess_image_p4like(file)
+    return preprocess_image(file, normalize_brightness=normalize_target)
 
 
 def board_style_class(
@@ -166,7 +183,7 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
                        normalize_target: float | None, errors_csv: Path | None,
                        low_half_split: float, half_full_split: float,
                        raw_half_keep_reg: float, raw_full_keep_reg: float,
-                       full_logit_bias: float) -> None:
+                       full_logit_bias: float, preprocess_mode: str) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
@@ -182,7 +199,7 @@ def eval_external_flat(sess: ort.InferenceSession, root: Path, raw_argmax_only: 
         if gt not in CLASS_IDS:
             continue
 
-        arr = preprocess_image(file, normalize_brightness=normalize_target)
+        arr = preprocess_external_image(file, preprocess_mode, normalize_target)
         if arr is None:
             continue
         logits, reg = run_onnx(sess, arr)
@@ -215,7 +232,7 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
                           normalize_target: float | None, errors_csv: Path | None,
                           low_half_split: float, half_full_split: float,
                           raw_half_keep_reg: float, raw_full_keep_reg: float,
-                          full_logit_bias: float) -> bool:
+                          full_logit_bias: float, preprocess_mode: str) -> bool:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
@@ -242,7 +259,7 @@ def eval_external_subdirs(sess: ort.InferenceSession, root: Path, raw_argmax_onl
         for file in sorted(subdir.iterdir()):
             if not file.is_file() or file.suffix.lower() not in IMAGE_EXTS:
                 continue
-            arr = preprocess_image(file, normalize_brightness=normalize_target)
+            arr = preprocess_external_image(file, preprocess_mode, normalize_target)
             if arr is None:
                 continue
             logits, reg = run_onnx(sess, arr)
@@ -298,13 +315,13 @@ def main() -> None:
             sess, external_root, args.raw_argmax_only, normalize_target, errors_csv,
             args.low_half_split, args.half_full_split,
             args.raw_half_keep_reg, args.raw_full_keep_reg,
-            args.full_logit_bias,
+            args.full_logit_bias, args.preprocess_mode,
         ):
             eval_external_flat(
                 sess, external_root, args.raw_argmax_only, normalize_target, errors_csv,
                 args.low_half_split, args.half_full_split,
                 args.raw_half_keep_reg, args.raw_full_keep_reg,
-                args.full_logit_bias,
+                args.full_logit_bias, args.preprocess_mode,
             )
     else:
         print(f"External test root not found: {external_root}")

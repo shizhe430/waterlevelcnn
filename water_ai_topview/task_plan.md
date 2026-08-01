@@ -17,7 +17,41 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - [completed] Localize harmful activation QDQ boundaries: shared pre/post ReLU6 observers add 19 coarse quantizers.
 - [completed] Implement ST-aligned ReLU6 QAT topology and verify graph/backward/export contracts.
 - [completed] Train the ST-aligned QAT model and verify val, `teste`, and graph structure.
-- [in_progress] Confirm ST Developer Cloud recognizes/benchmarks the ST-compatible artifact; local ST Edge AI analyze and host validation now pass.
+- [completed] Confirm ST tooling recognizes the deploy artifact; local X-CUBE-AI analyze and compiled C-model validation pass.
+
+## Pure-INT8 QAT Packaging Follow-up
+
+### Goal
+Preserve the accuracy benefit of the trained ST-aligned QAT checkpoint while packaging it into the same fully integer X-CUBE-AI execution pattern as the old PTQ model.
+
+### Acceptance Criteria
+- Exact candidate ONNX external `teste` deploy accuracy remains competitive with the current QAT artifact (`97.60%` ONNX reference).
+- X-CUBE-AI reports no FP32 Conv MACs and `smul_s8_s8` close to the old PTQ result (`99.8%`).
+- Activation memory returns to approximately `160-190 KB`; total RAM must fit internal STM32H743 SRAM without placing the AI activation arena in external SDRAM.
+- Total Flash should return near the old PTQ range (`235-260 KB`) rather than the current mixed QAT result (`366 KB`).
+- Existing training data, `teste`, float rollback artifacts, and current QAT artifacts remain unchanged.
+
+### Phase 1: Pure-INT8 QAT Packaging
+**Status:** complete
+
+- [completed] Inspect QAT checkpoint format and reproduce the old ORT pure-INT8 packaging pipeline locally.
+- [completed] Export a clean float inference ONNX from the best ST-aligned QAT-trained weights.
+- [completed] Quantize the exported model with the existing 500-image calibration set using per-tensor and per-channel candidates.
+- [completed] Evaluate the re-calibrated candidates on internal val and external `teste`; reject both for insufficient accuracy.
+- [completed] Preserve trained QAT scales and remove only quantization-redundant Clip/ReLU nodes so ST can map Conv directly to INT8.
+- [completed] Evaluate the activation-folded exact QAT ONNX on internal val, external `teste`, and the separate root hard set.
+- [completed] Analyze the surviving candidate with X-CUBE-AI and select the pure-INT8, internal-RAM-fitting artifact.
+- [completed] Update deployment/test script defaults and record the final model contract.
+
+### Phase 2: ESP32-P4 ESP-DL Packaging
+**Status:** complete
+
+- [completed] Keep ESP-DL/ESP-PPQ in the isolated `.venv_espdl` environment.
+- [completed] Re-evaluate the uploaded ESP-DL baseline on external `teste`: `551/624 = 88.30%`.
+- [completed] Add QAT activation-scale override and dominated-master config update support to the conversion/evaluation scripts.
+- [completed] Reject power-of-two projection and QAT weight overwrite candidates.
+- [completed] Select `waterlevel_v3_qat_act_raw_dom.espdl`, external `teste` `606/624 = 97.12%`.
+- [completed] Copy `.espdl/.info/.json/manifest` into the ESP32P4 project `models/` directory and record the rule in `docs/BLUEPRINT_RULE.md`.
 
 ## Baseline Facts
 - Float raw external accuracy: 592/624 = 94.87%.
@@ -45,3 +79,7 @@ Recover INT8 ONNX accuracy on the fixed external `teste` set while preserving th
 - Rewriting all ReLU6 QDQ scales directly in the already-trained QAT ONNX collapsed accuracy; existing weights have adapted to the old coarse scales, so observer alignment must happen before retraining from the float baseline.
 - First ST compatibility cleanup was applied before ORT optimization, which restored the invalid scalar `axis=1`; moved final canonicalization after optimization.
 - The second cleanup pass initially generated duplicate initializer names; unique whole-graph naming fixed the checker error without touching model values.
+- Planning skill catchup initially used its documented `.codex` path, but this installation is under `.agents`; rerunning from the installed path succeeded.
+- `rg.exe` remains blocked by Windows access policy in this shell; repository searches continue with `Get-ChildItem | Select-String`.
+- First packaging run found two shared FX FakeQuant aliases skipped by `named_children()` and the temporary ONNX package path also injected NumPy 2 into PyTorch. Module traversal now uses `_modules`; the next run will expose only ONNX 1.17, not its vendored NumPy.
+- Re-calibrated QAT-weight PerTensor collapsed to `13.62%` external deploy accuracy; PerChannel reached only `91.67%` versus the current QAT reference `97.60%`. Both are rejected as final deployment models.

@@ -1,0 +1,9 @@
+.venv_espdl/
+workspace/espdl_p4/
+!workspace/espdl_p4/
+workspace/espdl_p4/tmp_eval/
+workspace/calib_500_balanced_train_plus_newdata.npz
+workspace/calib_500_balanced_train_plus_newdata.manifest.json
+output/
+tmp_*/
+**/__pycache__/

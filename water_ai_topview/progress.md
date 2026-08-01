@@ -42,3 +42,26 @@
 - 2026-07-15: ST Edge AI local analyze and host validation pass; model is recognized as int8 with 17.83 MMAC, 282.98 KiB weights, and 588.04 KiB activations.
 - 2026-07-15: Ran the ST compiled C-model over all 624 external images: raw `94.55%`, deploy `96.63%`.
 - 2026-07-15: Rejected ST-val-only threshold retuning because it overfit and reduced external accuracy; retained `0.395/0.665`.
+- 2026-07-15: Compared X-CUBE-AI compiled resources: old PTQ is `99.8%` INT8 with `157,884 B` activations, while current QAT has 11 FP32 Conv layers and `602,148 B` activations.
+- 2026-07-15: Analyzed the old per-channel PTQ artifact and confirmed it also remains `99.8%` INT8 with only `167,280 B` activations, ruling out per-channel weights as the RAM/Flash root cause.
+- 2026-07-15: Started the pure-INT8 QAT packaging follow-up with joint accuracy and X-CUBE-AI resource acceptance criteria.
+- 2026-07-15: Inspected the best aligned checkpoint and confirmed it requires reconstructing the 882-entry FX-QAT graph state before export.
+- 2026-07-15: Identified a minimal export path that reuses the validated QAT Conv-BN fold while stripping fake-quant modules before one ORT quantization pass.
+- 2026-07-15: Confirmed the existing isolated ONNX 1.17 dependency can provide ORT quantization without mutating the incompatible main Python package set.
+- 2026-07-15: First packaging run stopped before export because two shared FX FakeQuant aliases remained; diagnosed `named_children()` deduplication and corrected traversal.
+- 2026-07-15: Built a clean isolated dependency path with ONNX 1.17 while retaining system NumPy 1.26.4 and the existing PyTorch environment.
+- 2026-07-15: Generated clean QAT-weight float, PerTensor INT8, and PerChannel INT8 ONNX artifacts; both INT8 graphs match the old PTQ QDQ operator contract.
+- 2026-07-15: Rejected re-calibrated artifacts on accuracy: PerTensor external deploy `13.62%`, PerChannel `91.67%`, both below current QAT `97.60%`.
+- 2026-07-15: Folded 19 Clip and 5 Relu nodes into their signed Q saturation without changing trained QAT values; generated `v3_w05_origline_plus_newdata_qat_st_pure_int8.onnx`.
+- 2026-07-15: Verified exact equality against the original QAT model on 1,110 internal/external images and retained `98.77%` internal and `97.60%` external deploy accuracy.
+- 2026-07-15: X-CUBE-AI mapped the folded model to `99.8%` integer MACs with `167,280 B` activations, `187,088 B` total RAM, and `259,024 B` total Flash.
+- 2026-07-15: Confirmed the 35-image root hard set remains unchanged at `60.00%` deploy accuracy.
+- 2026-07-15: X-CUBE-AI host C-model validation exactly matched ONNX decisions on all 624 external images: raw `95.35%`, deploy `97.60%`.
+- 2026-07-15: Switched evaluation, folder, and single-image test defaults to the pure-INT8 model and appended activation folding to the QAT training runner.
+- 2026-07-15: Recorded the final model hash/resource contract and completed the pure-INT8 QAT packaging follow-up.
+- 2026-07-23: Continued ESP32-P4 ESP-DL conversion optimization from the 88.30% external `teste` baseline.
+- 2026-07-23: Added QAT activation scale override modes to the ESP-DL conversion and PPQ evaluation scripts, including dominated-master config updates.
+- 2026-07-23: Rejected `pow2-nearest + include-dominated + zero offset`; it collapsed external `teste` to `297/624 = 47.60%`.
+- 2026-07-23: Selected `raw QAT activation scales + include-dominated`, without QAT weight overwrite: internal `474/486 = 97.53%`, external `606/624 = 97.12%`.
+- 2026-07-23: Rejected adding QAT weight-scale overwrite; external `teste` dropped to `588/624 = 94.23%`.
+- 2026-07-23: Exported `workspace/espdl_p4/waterlevel_v3_qat_act_raw_dom.espdl` and copied `.espdl/.info/.json/manifest` to the ESP32P4 project `models/` directory.

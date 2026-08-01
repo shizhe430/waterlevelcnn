@@ -11,7 +11,7 @@ from evaluate_onnx_sets import board_style_class
 from preprocess_v3 import preprocess_image
 
 
-ONNX_PATH = Path(__file__).resolve().parent / "workspace" / "v3_w05_origline_plus_newdata_qat_st_compatible.onnx"
+ONNX_PATH = Path(__file__).resolve().parent / "workspace" / "v3_w05_origline_plus_newdata_qat_st_pure_int8.onnx"
 CLASS_NAMES = ["无杯", "低水", "半杯", "满杯", "异常"]
 
 

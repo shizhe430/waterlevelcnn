@@ -45,3 +45,6 @@ Write-Host "Observer warmup: $env:QAT_OBSERVER_WARMUP_EPOCHS"
 Write-Host "Freeze BN:       $env:QAT_FREEZE_BN_EPOCH"
 
 python .\train_qat_v3_w05_origline_plus_newdata.py
+python .\fold_qat_activations_for_st.py
+
+Write-Host "Pure INT8 ONNX: workspace/v3_w05_origline_plus_newdata_qat_st_pure_int8.onnx"
