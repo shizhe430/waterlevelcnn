@@ -7,3 +7,15 @@ workspace/calib_500_balanced_train_plus_newdata.manifest.json
 output/
 tmp_*/
 **/__pycache__/
+dataset_sources/**/*.jpg
+dataset_sources/**/*.jpeg
+dataset_sources/**/*.png
+dataset_sources/**/*.bmp
+dataset_sources/**/*.webp
+dataset_sources/**/*.json
+dataset_sources/**/*.bin
+processed/**/*.npy
+processed/**/*.png
+processed/**/*.jpg
+eval_reports/**/*.csv
+!**/.gitkeep

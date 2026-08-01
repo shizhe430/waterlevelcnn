@@ -65,3 +65,7 @@
 - 2026-07-23: Selected `raw QAT activation scales + include-dominated`, without QAT weight overwrite: internal `474/486 = 97.53%`, external `606/624 = 97.12%`.
 - 2026-07-23: Rejected adding QAT weight-scale overwrite; external `teste` dropped to `588/624 = 94.23%`.
 - 2026-07-23: Exported `workspace/espdl_p4/waterlevel_v3_qat_act_raw_dom.espdl` and copied `.espdl/.info/.json/manifest` to the ESP32P4 project `models/` directory.
+- 2026-08-01: Created local rollback commits for the PC model repo (`c53af5d`) and P4 deployment repo (`166a6ff`).
+- 2026-08-01: Built the new dataset framework directories under `dataset_sources/`, `processed/`, and `eval_reports/` without moving legacy train/val data.
+- 2026-08-01: Added `DATASET_FRAMEWORK.md` to pin the ST/P4 dataset coordination rules.
+- 2026-08-01: GitHub push attempts for both repos failed due transient HTTPS connection resets; local backup points remain intact.
