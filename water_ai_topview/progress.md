@@ -69,3 +69,5 @@
 - 2026-08-01: Built the new dataset framework directories under `dataset_sources/`, `processed/`, and `eval_reports/` without moving legacy train/val data.
 - 2026-08-01: Added `DATASET_FRAMEWORK.md` to pin the ST/P4 dataset coordination rules.
 - 2026-08-01: GitHub push attempts for both repos failed due transient HTTPS connection resets; local backup points remain intact.
+- 2026-08-01: Imported the new P4 fixed-ROI JPEG dataset into `dataset_sources/p4_fixed_roi_28_22/raw_all/`, deleted source JSON sidecars, and split JPEGs by capture segment into P4 `train/val/external_test`.
+- 2026-08-01: Added `split_p4_fixed_roi_dataset.py` so the P4 segment-aware split is reproducible; current split totals are train 1730, val 359, external_test 355.
