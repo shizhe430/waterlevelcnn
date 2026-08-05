@@ -1,0 +1,8 @@
+{
+  "float_onnx": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\workspace\\v3_w05_p4_fixed_roi_28_18_qat_v2_repacked_float.onnx",
+  "qdq_onnx": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\workspace\\v3_w05_p4_fixed_roi_28_18_qat_espdl_qdq.onnx",
+  "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\workspace\\v3_w05_p4_fixed_roi_28_18_qat_espdl_params_float.onnx",
+  "output_sha256": "ad8cf2bafaf8772c3801d7b3d28677315a294c7572465d1940272250891e108f",
+  "layers_repacked": 37,
+  "parameters_repacked": 74
+}

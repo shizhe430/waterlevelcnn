@@ -1,0 +1,48 @@
+{
+  "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\p4_fixed_roi_28_22",
+  "legacy_train": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed_dataset_v3_selected_train_plus_newdata",
+  "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\p4_fixed_roi_28_18",
+  "combined_train": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\p4_combined_train_28_18",
+  "roi": {
+    "x": 28,
+    "y": 18
+  },
+  "split_counts": {
+    "train": [
+      145,
+      361,
+      379,
+      420,
+      425
+    ],
+    "val": [
+      29,
+      77,
+      79,
+      87,
+      87
+    ],
+    "external_test": [
+      22,
+      76,
+      84,
+      87,
+      86
+    ]
+  },
+  "combined_train_counts": [
+    339,
+    1316,
+    1001,
+    1132,
+    862
+  ],
+  "processed": 2444,
+  "tensor_min": 0.0,
+  "tensor_max": 0.9921875,
+  "link_modes": {
+    "hardlink": 4650,
+    "copy": 0
+  },
+  "cross_split_content_duplicates": 0
+}

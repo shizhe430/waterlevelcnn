@@ -1,0 +1,629 @@
+{
+  "onnx": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\workspace\\v3_w05_p4_fixed_roi_28_18_qat_espdl_qdq.onnx",
+  "sets": {
+    "p4_val": {
+      "root": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\p4_fixed_roi_28_18\\val",
+      "total": 359,
+      "raw_accuracy": 0.9331476323119777,
+      "deploy_accuracy": 0.947075208913649,
+      "per_class_recall": [
+        1.0,
+        0.948051948051948,
+        0.8607594936708861,
+        1.0,
+        0.9540229885057471
+      ],
+      "raw_conf_mat": [
+        [
+          29,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          72,
+          5,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          65,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          86,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          0,
+          83
+        ]
+      ],
+      "deploy_conf_mat": [
+        [
+          29,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          73,
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          9,
+          68,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          87,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          0,
+          83
+        ]
+      ],
+      "errors": [
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_163857_132_fid1306_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.46875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_163857_379_fid1307_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.421875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_165701_577_fid5672_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.5
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_165701_830_fid5673_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.484375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170426_414_fid1557_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 3,
+          "deploy": 3,
+          "reg": 0.8515625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170435_911_fid1594_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.265625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170436_406_fid1596_cls1_raw1_c0834_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3046875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170436_679_fid1597_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.15625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170437_664_fid1601_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 3,
+          "reg": 0.7421875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170600_734_fid1925_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170601_736_fid1929_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170601_984_fid1930_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3046875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170602_487_fid1932_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170849_736_fid2580_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170849_989_fid2581_cls1_raw1_c0834_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.28125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172158_915_fid5619_cls1_raw1_c0853_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172201_087_fid5627_cls1_raw1_c0844_r0349.npy",
+          "gt": 4,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.421875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172203_077_fid5634_cls1_raw1_c0853_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.140625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172203_630_fid5636_cls1_raw1_c0844_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.125
+        }
+      ]
+    },
+    "p4_external": {
+      "root": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\p4_fixed_roi_28_18\\external_test",
+      "total": 355,
+      "raw_accuracy": 0.9380281690140845,
+      "deploy_accuracy": 0.9323943661971831,
+      "per_class_recall": [
+        1.0,
+        0.8421052631578947,
+        0.8809523809523809,
+        1.0,
+        0.9767441860465116
+      ],
+      "raw_conf_mat": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          62,
+          14,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          78,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          87,
+          0
+        ],
+        [
+          0,
+          0,
+          2,
+          0,
+          84
+        ]
+      ],
+      "deploy_conf_mat": [
+        [
+          22,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          64,
+          12,
+          0,
+          0
+        ],
+        [
+          0,
+          10,
+          74,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          87,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          0,
+          84
+        ]
+      ],
+      "errors": [
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_163535_930_fid503_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.453125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_163906_103_fid1341_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.640625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_163906_347_fid1342_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.5
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_163906_595_fid1343_cls1_raw1_c0834_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.46875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_163906_844_fid1344_cls1_raw1_c0853_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.53125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165138_990_fid4402_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.5
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165139_276_fid4403_cls1_raw1_c0834_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.46875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165139_516_fid4404_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.453125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165139_769_fid4405_cls1_raw1_c0834_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.515625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165422_707_fid5043_cls1_raw1_c0834_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.421875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165423_705_fid5047_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.421875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\1\\p4__20260801_165456_398_fid5176_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.484375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170413_205_fid1505_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3515625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170607_030_fid1950_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.390625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170608_290_fid1955_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170608_785_fid1957_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170613_797_fid1977_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3203125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170614_059_fid1978_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_170614_817_fid1981_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_171022_303_fid2936_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3359375
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_171023_079_fid2939_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3203125
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\2\\p4__20260801_171023_329_fid2940_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.3515625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\4\\p4__20260801_172234_096_fid5749_cls1_raw1_c0853_r0349.npy",
+          "gt": 4,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.3046875
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\external_test\\4\\p4__20260801_172234_675_fid5751_cls1_raw1_c0853_r0349.npy",
+          "gt": 4,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.1015625
+        }
+      ]
+    },
+    "old_val": {
+      "root": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed_dataset_v3_selected_test_keep",
+      "total": 486,
+      "raw_accuracy": 0.9794238683127572,
+      "deploy_accuracy": 0.9835390946502057,
+      "per_class_recall": [
+        0.9574468085106383,
+        1.0,
+        0.9883720930232558,
+        1.0,
+        0.9494949494949495
+      ],
+      "raw_conf_mat": [
+        [
+          45,
+          0,
+          0,
+          0,
+          2
+        ],
+        [
+          0,
+          184,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          86,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          67,
+          0
+        ],
+        [
+          3,
+          1,
+          1,
+          0,
+          94
+        ]
+      ],
+      "deploy_conf_mat": [
+        [
+          45,
+          0,
+          0,
+          0,
+          2
+        ],
+        [
+          0,
+          186,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          85,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          68,
+          0
+        ],
+        [
+          3,
+          2,
+          0,
+          0,
+          94
+        ]
+      ],
+      "errors": [
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\0\\20260415072631107.npy",
+          "gt": 0,
+          "raw": 4,
+          "deploy": 4,
+          "reg": 0.265625
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\0\\20260415072659445.npy",
+          "gt": 0,
+          "raw": 4,
+          "deploy": 4,
+          "reg": 0.0
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\2\\20260511064914263.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.375
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260511041313925.npy",
+          "gt": 4,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.0859375
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260511042242259.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.0390625
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070503928.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.0
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070534270.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.0
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070550403.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.0
+        }
+      ]
+    }
+  }
+}

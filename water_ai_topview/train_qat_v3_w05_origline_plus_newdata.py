@@ -50,6 +50,13 @@ QAT_FREEZE_BN_EPOCH = int(os.getenv("QAT_FREEZE_BN_EPOCH", "3"))
 QAT_EARLY_STOP_PATIENCE = int(os.getenv("QAT_EARLY_STOP_PATIENCE", "4"))
 QAT_EARLY_STOP_MIN_EPOCH = int(os.getenv("QAT_EARLY_STOP_MIN_EPOCH", "6"))
 QAT_EXPORT_ONLY = os.getenv("QAT_EXPORT_ONLY", "0") == "1"
+QAT_SELECTION_MODE = os.getenv("QAT_SELECTION_MODE", "safety").lower()
+QAT_CLASS_BALANCE_POWER = float(os.getenv("QAT_CLASS_BALANCE_POWER", "0.0"))
+QAT_FLOAT_DOMAIN_WEIGHT = float(os.getenv("QAT_FLOAT_DOMAIN_WEIGHT", "0.0"))
+QAT_ESP_DL_ALIGNED = os.getenv("QAT_ESP_DL_ALIGNED", "0") == "1"
+QAT_POW2_ROUND = os.getenv("QAT_POW2_ROUND", "ceil").lower()
+QAT_RESUME_CKPT_VALUE = os.getenv("QAT_RESUME_CKPT", "").strip()
+QAT_RESUME_CKPT = Path(QAT_RESUME_CKPT_VALUE) if QAT_RESUME_CKPT_VALUE else None
 
 QAT_INIT_CKPT = Path(
     os.getenv(
@@ -160,17 +167,57 @@ class StudentEvalWrapper(nn.Module):
         self.student = student
 
 
+def round_scale_to_power_of_two(scale: torch.Tensor) -> torch.Tensor:
+    scale = torch.clamp(scale, min=torch.finfo(scale.dtype).tiny)
+    log2_scale = torch.log2(scale)
+    if QAT_POW2_ROUND == "nearest":
+        exponent = torch.round(log2_scale)
+    elif QAT_POW2_ROUND == "floor":
+        exponent = torch.floor(log2_scale)
+    elif QAT_POW2_ROUND == "ceil":
+        exponent = torch.ceil(log2_scale)
+    else:
+        raise ValueError(f"Unsupported QAT_POW2_ROUND={QAT_POW2_ROUND!r}")
+    return torch.pow(torch.full_like(exponent, 2.0), exponent)
+
+
+class EspDlMovingAverageMinMaxObserver(MovingAverageMinMaxObserver):
+    def calculate_qparams(self) -> tuple[torch.Tensor, torch.Tensor]:
+        scale, zero_point = super().calculate_qparams()
+        return round_scale_to_power_of_two(scale), torch.zeros_like(zero_point)
+
+
+class EspDlMovingAveragePerChannelMinMaxObserver(MovingAveragePerChannelMinMaxObserver):
+    def calculate_qparams(self) -> tuple[torch.Tensor, torch.Tensor]:
+        scale, zero_point = super().calculate_qparams()
+        return round_scale_to_power_of_two(scale), torch.zeros_like(zero_point)
+
+
 def build_qconfig() -> QConfig:
+    activation_observer = (
+        EspDlMovingAverageMinMaxObserver
+        if QAT_ESP_DL_ALIGNED
+        else MovingAverageMinMaxObserver
+    )
+    weight_observer = (
+        EspDlMovingAveragePerChannelMinMaxObserver
+        if QAT_ESP_DL_ALIGNED
+        else MovingAveragePerChannelMinMaxObserver
+    )
     act_fake_quant = FakeQuantize.with_args(
-        observer=MovingAverageMinMaxObserver,
+        observer=activation_observer,
         quant_min=-128,
         quant_max=127,
         dtype=torch.qint8,
-        qscheme=torch.per_tensor_affine,
+        qscheme=(
+            torch.per_tensor_symmetric
+            if QAT_ESP_DL_ALIGNED
+            else torch.per_tensor_affine
+        ),
         reduce_range=False,
     )
     weight_fake_quant = FakeQuantize.with_args(
-        observer=MovingAveragePerChannelMinMaxObserver,
+        observer=weight_observer,
         quant_min=-128,
         quant_max=127,
         dtype=torch.qint8,
@@ -330,6 +377,7 @@ def train_one_epoch(
     teacher: FloatTeacher,
     loader: DataLoader,
     optimizer: torch.optim.Optimizer,
+    class_weights: torch.Tensor,
 ) -> tuple[float, float, float, float, float]:
     student.train()
     teacher.eval()
@@ -349,16 +397,58 @@ def train_one_epoch(
             teacher_logits, teacher_reg = teacher(x_student)
 
         student_logits, student_reg = student(x_student)
-        ce_loss = soft_ce_loss(student_logits, y)
+        soft_targets = base.SOFT_CLASS_PROBS[y].to(student_logits.device)
+        ce_per_sample = -(soft_targets * F.log_softmax(student_logits, dim=1)).sum(dim=1)
+        sample_weights = class_weights[y]
+        ce_loss = (ce_per_sample * sample_weights).sum() / sample_weights.sum()
         kl_loss = kl_distill_loss(student_logits, teacher_logits)
-        reg_loss = F.mse_loss(student_reg, base.REG_TARGETS[y].to(student_reg.device))
-        reg_kd_loss = F.mse_loss(student_reg, teacher_reg.detach())
+        reg_per_sample = F.mse_loss(
+            student_reg,
+            base.REG_TARGETS[y].to(student_reg.device),
+            reduction="none",
+        )
+        reg_kd_per_sample = F.mse_loss(student_reg, teacher_reg.detach(), reduction="none")
+        reg_loss = (reg_per_sample * sample_weights).sum() / sample_weights.sum()
+        reg_kd_loss = (reg_kd_per_sample * sample_weights).sum() / sample_weights.sum()
         loss = (
             ce_loss
             + QAT_KD_WEIGHT * (QAT_TEMPERATURE ** 2) * kl_loss
             + QAT_REG_WEIGHT * reg_loss
             + QAT_REG_DISTILL_WEIGHT * reg_kd_loss
         )
+
+        if QAT_FLOAT_DOMAIN_WEIGHT > 0:
+            student.apply(torch.ao.quantization.disable_fake_quant)
+            float_logits, float_reg = student(x_student)
+            student.apply(torch.ao.quantization.enable_fake_quant)
+            float_ce_per_sample = -(
+                soft_targets * F.log_softmax(float_logits, dim=1)
+            ).sum(dim=1)
+            float_ce_loss = (
+                float_ce_per_sample * sample_weights
+            ).sum() / sample_weights.sum()
+            float_kl_loss = kl_distill_loss(float_logits, teacher_logits)
+            float_reg_per_sample = F.mse_loss(
+                float_reg,
+                base.REG_TARGETS[y].to(float_reg.device),
+                reduction="none",
+            )
+            float_reg_kd_per_sample = F.mse_loss(
+                float_reg, teacher_reg.detach(), reduction="none"
+            )
+            float_reg_loss = (
+                float_reg_per_sample * sample_weights
+            ).sum() / sample_weights.sum()
+            float_reg_kd_loss = (
+                float_reg_kd_per_sample * sample_weights
+            ).sum() / sample_weights.sum()
+            float_loss = (
+                float_ce_loss
+                + QAT_KD_WEIGHT * (QAT_TEMPERATURE ** 2) * float_kl_loss
+                + QAT_REG_WEIGHT * float_reg_loss
+                + QAT_REG_DISTILL_WEIGHT * float_reg_kd_loss
+            )
+            loss = loss + QAT_FLOAT_DOMAIN_WEIGHT * float_loss
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -510,7 +600,6 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         input_names=["input"],
         output_names=["logits", "reg"],
         dynamic_axes=None,
-        dynamo=False,
     )
     cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
     activation_q_count = int(cleanup["op_counts"].get("QuantizeLinear", 0))
@@ -568,6 +657,63 @@ def load_saved_qat_state(model: nn.Module) -> tuple[int, dict[str, object]]:
     return int(obj.get("epoch", 0)), obj
 
 
+def better_qat_eval(current: base.EvalResult, best: base.EvalResult | None) -> bool:
+    if QAT_SELECTION_MODE == "safety":
+        return base.better_eval(current, best)
+    if QAT_SELECTION_MODE != "p4_accuracy":
+        raise ValueError(f"Unsupported QAT_SELECTION_MODE={QAT_SELECTION_MODE!r}")
+    if best is None:
+        return True
+    current_key = (
+        current.deploy_acc,
+        current.raw_acc,
+        -current.false_continue,
+        -current.false_stop,
+        current.abnormal_recall,
+        current.half_recall,
+        current.full_recall,
+        -current.loss,
+    )
+    best_key = (
+        best.deploy_acc,
+        best.raw_acc,
+        -best.false_continue,
+        -best.false_stop,
+        best.abnormal_recall,
+        best.half_recall,
+        best.full_recall,
+        -best.loss,
+    )
+    return current_key > best_key
+
+
+def better_dual_eval(
+    current: base.EvalResult,
+    current_float: base.EvalResult,
+    best: base.EvalResult | None,
+    best_float: base.EvalResult | None,
+) -> bool:
+    if best is None or best_float is None:
+        return True
+    current_key = (
+        min(current.deploy_acc, current_float.deploy_acc),
+        current.deploy_acc + current_float.deploy_acc,
+        min(current.half_recall, current_float.half_recall),
+        min(current.full_recall, current_float.full_recall),
+        min(current.abnormal_recall, current_float.abnormal_recall),
+        -current.loss - current_float.loss,
+    )
+    best_key = (
+        min(best.deploy_acc, best_float.deploy_acc),
+        best.deploy_acc + best_float.deploy_acc,
+        min(best.half_recall, best_float.half_recall),
+        min(best.full_recall, best_float.full_recall),
+        min(best.abnormal_recall, best_float.abnormal_recall),
+        -best.loss - best_float.loss,
+    )
+    return current_key > best_key
+
+
 def main() -> None:
     set_seed(SEED)
     train_loader, val_loader, train_ds, val_ds = build_dataloaders()
@@ -578,6 +724,13 @@ def main() -> None:
     print(f"Val root:   {base.REVIEWED_VAL_ROOT}")
     print(f"Train counts: {train_counts.tolist()}")
     print(f"Val counts:   {val_counts.tolist()}")
+    class_weight_values = np.power(
+        train_counts.astype(np.float32).mean() / np.maximum(train_counts, 1),
+        QAT_CLASS_BALANCE_POWER,
+    )
+    class_weight_values /= class_weight_values.mean()
+    class_weights = torch.tensor(class_weight_values, dtype=torch.float32, device=DEVICE)
+    print(f"Class weights: {[round(float(value), 4) for value in class_weight_values]}")
     print(f"Init ckpt:    {QAT_INIT_CKPT}")
     print(f"Teacher ckpt: {QAT_TEACHER_CKPT}")
     print(f"QAT ckpt:     {QAT_STUDENT_CKPT}")
@@ -586,7 +739,10 @@ def main() -> None:
         "QAT config: "
         f"epochs={QAT_EPOCHS} batch={QAT_BATCH_SIZE} lr={QAT_LEARNING_RATE:.2e} "
         f"wd={QAT_WEIGHT_DECAY:.2e} temp={QAT_TEMPERATURE:.2f} "
-        f"kd_w={QAT_KD_WEIGHT:.3f} reg_w={QAT_REG_WEIGHT:.3f} reg_kd_w={QAT_REG_DISTILL_WEIGHT:.3f}"
+        f"kd_w={QAT_KD_WEIGHT:.3f} reg_w={QAT_REG_WEIGHT:.3f} reg_kd_w={QAT_REG_DISTILL_WEIGHT:.3f} "
+        f"selection={QAT_SELECTION_MODE} class_balance_power={QAT_CLASS_BALANCE_POWER:.2f} "
+        f"float_domain_w={QAT_FLOAT_DOMAIN_WEIGHT:.3f} "
+        f"espdl_aligned={QAT_ESP_DL_ALIGNED} pow2_round={QAT_POW2_ROUND}"
     )
     print(
         "Freeze schedule: "
@@ -598,6 +754,15 @@ def main() -> None:
 
     teacher = FloatTeacher(QAT_TEACHER_CKPT).to(DEVICE)
     student = build_qat_student(QAT_INIT_CKPT)
+    if QAT_RESUME_CKPT is not None:
+        resume_obj = torch.load(QAT_RESUME_CKPT, map_location="cpu")
+        resume_state = resume_obj.get("model_state_dict") if isinstance(resume_obj, dict) else None
+        if not isinstance(resume_state, dict):
+            raise RuntimeError(f"Missing model_state_dict in resume checkpoint: {QAT_RESUME_CKPT}")
+        load_qat_state_forgiving(student, resume_state)
+        student.apply(torch.ao.quantization.disable_observer)
+        student.apply(freeze_bn_stats)
+        print(f"Resumed QAT state: {QAT_RESUME_CKPT}")
     eval_wrapper = StudentEvalWrapper(student)
     optimizer = torch.optim.AdamW(
         student.parameters(),
@@ -640,11 +805,12 @@ def main() -> None:
         return
 
     best_result: base.EvalResult | None = None
+    best_float_result: base.EvalResult | None = None
     best_epoch = 0
     best_state_dict: dict[str, torch.Tensor] | None = None
     bad_epochs = 0
-    observers_frozen = False
-    bn_frozen = False
+    observers_frozen = QAT_RESUME_CKPT is not None
+    bn_frozen = QAT_RESUME_CKPT is not None
 
     for epoch in range(1, QAT_EPOCHS + 1):
         if (not observers_frozen) and epoch > QAT_OBSERVER_WARMUP_EPOCHS:
@@ -663,8 +829,14 @@ def main() -> None:
             teacher,
             train_loader,
             optimizer,
+            class_weights,
         )
         eval_result = base.evaluate(eval_wrapper, val_loader)
+        float_eval_result: base.EvalResult | None = None
+        if QAT_FLOAT_DOMAIN_WEIGHT > 0:
+            student.apply(torch.ao.quantization.disable_fake_quant)
+            float_eval_result = base.evaluate(eval_wrapper, val_loader)
+            student.apply(torch.ao.quantization.enable_fake_quant)
         epoch_log = (
             f"Epoch {epoch:03d}/{QAT_EPOCHS} | "
             f"train_loss={train_loss:.4f} ce={train_ce:.4f} kl={train_kl:.4f} "
@@ -680,10 +852,27 @@ def main() -> None:
         print(base.summarize_confusion_matrix(eval_result.deploy_conf_mat))
         log_lines.append(epoch_log)
         log_lines.append(base.summarize_confusion_matrix(eval_result.deploy_conf_mat))
+        if float_eval_result is not None:
+            float_epoch_log = (
+                f"Float-domain val: loss={float_eval_result.loss:.4f} "
+                f"raw_acc={float_eval_result.raw_acc:.4f} "
+                f"deploy_acc={float_eval_result.deploy_acc:.4f} "
+                f"recalls[h={float_eval_result.half_recall:.3f} "
+                f"f={float_eval_result.full_recall:.3f} "
+                f"a={float_eval_result.abnormal_recall:.3f}]"
+            )
+            print(float_epoch_log)
+            log_lines.append(float_epoch_log)
 
         selection_ready = observers_frozen and bn_frozen
-        if selection_ready and base.better_eval(eval_result, best_result):
+        is_better = (
+            better_dual_eval(eval_result, float_eval_result, best_result, best_float_result)
+            if float_eval_result is not None
+            else better_qat_eval(eval_result, best_result)
+        )
+        if selection_ready and is_better:
             best_result = eval_result
+            best_float_result = float_eval_result
             best_epoch = epoch
             best_state_dict = capture_state_dict(student)
             bad_epochs = 0

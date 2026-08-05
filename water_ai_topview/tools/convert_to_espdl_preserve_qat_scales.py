@@ -10,7 +10,7 @@ import numpy as np
 import onnx
 import torch
 from esp_ppq.api import espdl_quantize_onnx
-from esp_ppq.core import QuantizationStates
+from esp_ppq.core import QuantizationProperty, QuantizationStates
 from esp_ppq.executor import TorchExecutor
 from esp_ppq.IR import QuantableOperation
 
@@ -64,6 +64,12 @@ def parse_args() -> argparse.Namespace:
         "--export-test-values",
         action="store_true",
         help="Embed one input/output pair into .espdl so ESP-DL Model::test() can verify board-side runtime.",
+    )
+    parser.add_argument(
+        "--intermediate-test-limit",
+        type=int,
+        default=0,
+        help="Also embed the first N mapped activation outputs for layer-by-layer board diagnostics.",
     )
     return parser.parse_args()
 
@@ -154,7 +160,17 @@ def extract_qat_output_scales(
             continue
         if source is None:
             continue
-        if source.op_type in {"Conv", "Gemm", "Add", "GlobalAveragePool", "Flatten", "Sigmoid", "Squeeze"}:
+        if source.op_type in {
+            "Conv",
+            "Gemm",
+            "Add",
+            "Relu",
+            "Clip",
+            "GlobalAveragePool",
+            "Flatten",
+            "Sigmoid",
+            "Squeeze",
+        }:
             op_output_scales[source.name] = (scale, zp)
 
     metadata = {
@@ -244,6 +260,116 @@ def overwrite_weight_tqcs(
     return stats
 
 
+def recompute_bias_tqcs(graph) -> dict[str, int]:
+    stats = {"matched_ops": 0, "updated_biases": 0}
+    for op in graph.operations.values():
+        if not isinstance(op, QuantableOperation) or op.type not in {"Conv", "Gemm"}:
+            continue
+        if len(op.inputs) < 3 or len(op.input_quant_config) < 3:
+            continue
+        activation_cfg = op.input_quant_config[0]
+        weight_cfg = op.input_quant_config[1]
+        bias_cfg = op.input_quant_config[2]
+        activation_cfg = (
+            activation_cfg.dominated_by
+            if activation_cfg.dominated_by is not activation_cfg
+            else activation_cfg
+        )
+        weight_cfg = weight_cfg.dominated_by if weight_cfg.dominated_by is not weight_cfg else weight_cfg
+        if activation_cfg.scale is None or weight_cfg.scale is None:
+            continue
+        stats["matched_ops"] += 1
+        bias_scale = activation_cfg.scale.detach().clone() * weight_cfg.scale.detach().clone()
+        bias_cfg.state = QuantizationStates.INITIAL
+        bias_cfg.scale = bias_scale.to(dtype=torch.float32)
+        bias_cfg.offset = torch.zeros_like(bias_scale, dtype=torch.float32)
+        bias_cfg.state = QuantizationStates.PASSIVE
+        stats["updated_biases"] += 1
+    return stats
+
+
+def overwrite_input_tqcs(
+    graph,
+    input_name: str,
+    scale: float,
+    zero_point: int,
+    *,
+    scale_mode: str,
+    force_zero_offset: bool,
+) -> dict[str, int]:
+    stats = {"matched_configs": 0, "updated_configs": 0}
+    updated_targets: set[int] = set()
+    for op in graph.operations.values():
+        if not isinstance(op, QuantableOperation):
+            continue
+        for cfg, var in op.config_with_variable:
+            if var is None or var.name != input_name:
+                continue
+            stats["matched_configs"] += 1
+            target_cfg = cfg.dominated_by if cfg.dominated_by is not cfg else cfg
+            target_id = id(target_cfg)
+            if target_id in updated_targets:
+                continue
+            updated_targets.add(target_id)
+            target_cfg.state = QuantizationStates.INITIAL
+            target_cfg.scale = torch.tensor(project_scale(scale, scale_mode), dtype=torch.float32)
+            target_cfg.offset = torch.tensor(
+                0 if force_zero_offset else zero_point,
+                dtype=torch.float32,
+            )
+            target_cfg.state = QuantizationStates.ACTIVATED
+            stats["updated_configs"] += 1
+    return stats
+
+
+def audit_quantization_configs(graph) -> dict[str, int]:
+    stats = {
+        "unique_active_configs": 0,
+        "nonzero_offsets": 0,
+        "non_power_of_two_scales": 0,
+        "asymmetric_policies": 0,
+        "non_power_of_two_policies": 0,
+    }
+    seen: set[int] = set()
+    for op in graph.operations.values():
+        if not isinstance(op, QuantableOperation):
+            continue
+        for cfg, _ in op.config_with_variable:
+            target_cfg = cfg.dominated_by if cfg.dominated_by is not cfg else cfg
+            target_id = id(target_cfg)
+            if target_id in seen or target_cfg.state == QuantizationStates.FP32:
+                continue
+            seen.add(target_id)
+            if target_cfg.scale is None or target_cfg.offset is None:
+                continue
+            stats["unique_active_configs"] += 1
+            scale = target_cfg.scale.detach().cpu().numpy().astype(np.float64)
+            offset = target_cfg.offset.detach().cpu().numpy()
+            if np.any(offset != 0):
+                stats["nonzero_offsets"] += 1
+            if np.any(scale <= 0) or not np.allclose(
+                np.log2(scale), np.round(np.log2(scale)), atol=1e-6
+            ):
+                stats["non_power_of_two_scales"] += 1
+            if target_cfg.policy.has_property(QuantizationProperty.ASYMMETRICAL):
+                stats["asymmetric_policies"] += 1
+            if not target_cfg.policy.has_property(QuantizationProperty.POWER_OF_2):
+                stats["non_power_of_two_policies"] += 1
+
+    failures = sum(
+        stats[key]
+        for key in (
+            "nonzero_offsets",
+            "non_power_of_two_scales",
+            "asymmetric_policies",
+            "non_power_of_two_policies",
+        )
+    )
+    if failures:
+        raise RuntimeError(f"ESP-DL quantization audit failed: {stats}")
+    return stats
+
+
 def main() -> None:
     args = parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -279,6 +405,21 @@ def main() -> None:
         include_dominated=args.include_dominated,
         force_zero_offset=args.force_zero_offset,
     )
+    input_names = list(graph.inputs)
+    if len(input_names) != 1:
+        raise RuntimeError(f"Expected one graph input, got {input_names}")
+    input_scale = scale_metadata.get("input_scale")
+    input_zero_point = scale_metadata.get("input_zero_point")
+    if input_scale is None or input_zero_point is None:
+        raise RuntimeError("QAT ONNX does not expose input quantization parameters")
+    input_overwrite_stats = overwrite_input_tqcs(
+        graph,
+        input_names[0],
+        float(input_scale),
+        int(input_zero_point),
+        scale_mode=args.scale_mode,
+        force_zero_offset=args.force_zero_offset,
+    )
     weight_overwrite_stats = {"matched_ops": 0, "updated_weights": 0, "missing_ops": 0}
     if args.include_weight_qat:
         weight_overwrite_stats = overwrite_weight_tqcs(
@@ -287,6 +428,9 @@ def main() -> None:
             scale_mode=args.scale_mode,
             force_zero_offset=args.force_zero_offset,
         )
+    bias_recompute_stats = recompute_bias_tqcs(graph)
+
+    quantization_audit = audit_quantization_configs(graph)
 
     # Sanity check executor can run after TQC override before exporting.
     executor = TorchExecutor(graph=graph, device="cpu")
@@ -298,11 +442,25 @@ def main() -> None:
 
     values_for_test = None
     if args.export_test_values:
+        test_output_names: list[str] = []
+        if args.intermediate_test_limit > 0:
+            for op_name in op_scales:
+                op = graph.operations.get(op_name)
+                if op is None or not op.outputs:
+                    continue
+                output_name = op.outputs[0].name
+                if output_name not in test_output_names:
+                    test_output_names.append(output_name)
+                if len(test_output_names) >= args.intermediate_test_limit:
+                    break
+        for output_name in ("logits", "reg"):
+            if output_name not in test_output_names:
+                test_output_names.append(output_name)
         values_for_test = generate_test_value(
             graph,
             "cpu",
             [torch.zeros((1, 1, 224, 224), dtype=torch.float32)],
-            ["logits", "reg"],
+            test_output_names,
         )
 
     PFL.Exporter(platform=get_target_platform(args.target, args.num_bits)).export(
@@ -323,11 +481,14 @@ def main() -> None:
         "force_zero_offset": args.force_zero_offset,
         "include_weight_qat": args.include_weight_qat,
         "export_test_values": args.export_test_values,
+        "intermediate_test_limit": args.intermediate_test_limit,
         "espdl": str(espdl_path),
         "scale_metadata": scale_metadata,
         "overwrite_stats": overwrite_stats,
+        "input_overwrite_stats": input_overwrite_stats,
         "weight_overwrite_stats": weight_overwrite_stats,
-        "note": "Input TQC was not overwritten because graph input has no source_op_config in PPQ IR.",
+        "bias_recompute_stats": bias_recompute_stats,
+        "quantization_audit": quantization_audit,
     }
     manifest_path = args.out_dir / f"{args.model_name}_conversion_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

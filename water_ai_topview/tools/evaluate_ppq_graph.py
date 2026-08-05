@@ -17,9 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from convert_to_espdl import CalibrationDataset, collate_batch
 from convert_to_espdl_preserve_qat_scales import (
+    audit_quantization_configs,
     extract_qat_output_scales,
+    overwrite_input_tqcs,
     overwrite_output_tqcs,
     overwrite_weight_tqcs,
+    recompute_bias_tqcs,
 )
 from preprocess_v3 import preprocess_image
 
@@ -52,6 +55,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tmp-dir", type=Path, default=DEFAULT_TMP_DIR)
     parser.add_argument("--sample-limit", type=int, default=0, help="Debug only: limit samples per set.")
     parser.add_argument("--raw-argmax-only", action="store_true")
+    parser.add_argument("--low-half-split", type=float, default=LOW_HALF_SPLIT)
+    parser.add_argument("--half-full-split", type=float, default=HALF_FULL_SPLIT)
+    parser.add_argument("--raw-half-keep-reg", type=float, default=RAW_HALF_KEEP_REG)
+    parser.add_argument("--raw-full-keep-reg", type=float, default=RAW_FULL_KEEP_REG)
+    parser.add_argument("--half-logit-bias", type=float, default=0.0)
+    parser.add_argument("--full-logit-bias", type=float, default=FULL_LOGIT_BIAS)
+    parser.add_argument(
+        "--scores-npz",
+        type=Path,
+        default=None,
+        help="Optionally save internal-validation labels, logits, and regression outputs.",
+    )
     parser.add_argument(
         "--qat-onnx",
         type=Path,
@@ -90,9 +105,11 @@ def board_style_class(
     half_full_split: float = HALF_FULL_SPLIT,
     raw_half_keep_reg: float = RAW_HALF_KEEP_REG,
     raw_full_keep_reg: float = RAW_FULL_KEEP_REG,
+    half_logit_bias: float = 0.0,
     full_logit_bias: float = FULL_LOGIT_BIAS,
 ) -> tuple[int, int]:
     logits = logits.astype(np.float32).copy()
+    logits[2] += half_logit_bias
     logits[3] += full_logit_bias
     raw = int(np.argmax(logits))
     final = raw
@@ -147,12 +164,23 @@ def make_executor(args: argparse.Namespace) -> TorchExecutor:
         export_test_values=False,
     )
     if args.qat_onnx is not None:
-        op_scales, _, weight_scales = extract_qat_output_scales(args.qat_onnx)
+        op_scales, scale_metadata, weight_scales = extract_qat_output_scales(args.qat_onnx)
         overwrite_output_tqcs(
             graph,
             op_scales,
             scale_mode=args.qat_scale_mode,
             include_dominated=args.include_dominated,
+            force_zero_offset=args.force_zero_offset,
+        )
+        input_names = list(graph.inputs)
+        if len(input_names) != 1:
+            raise RuntimeError(f"Expected one graph input, got {input_names}")
+        overwrite_input_tqcs(
+            graph,
+            input_names[0],
+            float(scale_metadata["input_scale"]),
+            int(scale_metadata["input_zero_point"]),
+            scale_mode=args.qat_scale_mode,
             force_zero_offset=args.force_zero_offset,
         )
         if args.include_weight_qat:
@@ -162,6 +190,8 @@ def make_executor(args: argparse.Namespace) -> TorchExecutor:
                 scale_mode=args.qat_scale_mode,
                 force_zero_offset=args.force_zero_offset,
             )
+        recompute_bias_tqcs(graph)
+        audit_quantization_configs(graph)
     return TorchExecutor(graph=graph, device="cpu")
 
 
@@ -179,11 +209,22 @@ def run_ppq(executor: TorchExecutor, arr: np.ndarray) -> tuple[np.ndarray, float
     return logits, reg
 
 
-def eval_npy_root(executor: TorchExecutor, root: Path, raw_argmax_only: bool, sample_limit: int) -> None:
+def eval_npy_root(
+    executor: TorchExecutor,
+    root: Path,
+    raw_argmax_only: bool,
+    sample_limit: int,
+    scores_npz: Path | None,
+    postprocess: dict[str, float],
+) -> None:
     conf_mat = np.zeros((NUM_CLASSES, NUM_CLASSES), dtype=np.int64)
     pred_counts: Counter = Counter()
     total = 0
     correct = 0
+    score_labels: list[int] = []
+    score_logits: list[np.ndarray] = []
+    score_regs: list[float] = []
+    score_files: list[str] = []
 
     for cls in CLASS_IDS:
         cls_dir = root / str(cls)
@@ -194,16 +235,46 @@ def eval_npy_root(executor: TorchExecutor, root: Path, raw_argmax_only: bool, sa
                 continue
             arr = np.load(file).astype(np.float32)
             logits, reg = run_ppq(executor, arr)
-            _, pred = board_style_class(logits, reg, raw_argmax_only)
+            score_labels.append(cls)
+            score_logits.append(logits)
+            score_regs.append(float("nan") if reg is None else reg)
+            score_files.append(str(file.resolve()))
+            _, pred = board_style_class(
+                logits, reg, raw_argmax_only, **postprocess
+            )
             conf_mat[cls, pred] += 1
             pred_counts[pred] += 1
             total += 1
             correct += int(pred == cls)
             if sample_limit > 0 and total >= sample_limit:
                 print_summary(f"PPQ internal val: {root}", total, correct, conf_mat, pred_counts)
+                if scores_npz is not None:
+                    save_internal_scores(
+                        scores_npz, score_labels, score_logits, score_regs, score_files
+                    )
                 return
 
     print_summary(f"PPQ internal val: {root}", total, correct, conf_mat, pred_counts)
+    if scores_npz is not None:
+        save_internal_scores(scores_npz, score_labels, score_logits, score_regs, score_files)
+
+
+def save_internal_scores(
+    path: Path,
+    labels: list[int],
+    logits: list[np.ndarray],
+    regs: list[float],
+    files: list[str],
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        path,
+        labels=np.asarray(labels, dtype=np.int64),
+        logits=np.asarray(logits, dtype=np.float32),
+        regs=np.asarray(regs, dtype=np.float32),
+        files=np.asarray(files),
+    )
+    print(f"Internal scores: {path.resolve()}")
 
 
 def eval_external(executor: TorchExecutor, root: Path, raw_argmax_only: bool, sample_limit: int) -> None:
@@ -263,8 +334,23 @@ def eval_external(executor: TorchExecutor, root: Path, raw_argmax_only: bool, sa
 def main() -> None:
     args = parse_args()
     executor = make_executor(args)
+    postprocess = {
+        "low_half_split": args.low_half_split,
+        "half_full_split": args.half_full_split,
+        "raw_half_keep_reg": args.raw_half_keep_reg,
+        "raw_full_keep_reg": args.raw_full_keep_reg,
+        "half_logit_bias": args.half_logit_bias,
+        "full_logit_bias": args.full_logit_bias,
+    }
     if args.val_root.exists():
-        eval_npy_root(executor, args.val_root, args.raw_argmax_only, args.sample_limit)
+        eval_npy_root(
+            executor,
+            args.val_root,
+            args.raw_argmax_only,
+            args.sample_limit,
+            args.scores_npz,
+            postprocess,
+        )
     else:
         print(f"Internal val root not found: {args.val_root}")
 

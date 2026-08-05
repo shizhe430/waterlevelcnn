@@ -1,0 +1,309 @@
+{
+  "onnx": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\workspace\\v3_w05_p4_fixed_roi_28_18_float.onnx",
+  "sets": {
+    "p4_val": {
+      "root": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\p4_fixed_roi_28_18\\val",
+      "total": 359,
+      "raw_accuracy": 0.9693593314763231,
+      "deploy_accuracy": 0.9665738161559888,
+      "per_class_recall": [
+        1.0,
+        0.974025974025974,
+        0.9240506329113924,
+        1.0,
+        0.9540229885057471
+      ],
+      "raw_conf_mat": [
+        [
+          29,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          72,
+          5,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          77,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          87,
+          0
+        ],
+        [
+          0,
+          3,
+          1,
+          0,
+          83
+        ]
+      ],
+      "deploy_conf_mat": [
+        [
+          29,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          75,
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          73,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          87,
+          0
+        ],
+        [
+          0,
+          4,
+          0,
+          0,
+          83
+        ]
+      ],
+      "errors": [
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_165701_577_fid5672_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.4040389955043793
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\1\\p4__20260801_165701_830_fid5673_cls1_raw1_c0844_r0349.npy",
+          "gt": 1,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.4379872977733612
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170435_911_fid1594_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.3802419900894165
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170436_167_fid1595_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.36500227451324463
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170849_989_fid2581_cls1_raw1_c0834_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.39062729477882385
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170850_252_fid2582_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.35979586839675903
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170851_010_fid2585_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.32392895221710205
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\2\\p4__20260801_170851_520_fid2587_cls1_raw1_c0844_r0349.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.3642907440662384
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172201_087_fid5627_cls1_raw1_c0844_r0349.npy",
+          "gt": 4,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.24250105023384094
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172212_532_fid5668_cls1_raw1_c0853_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.18370553851127625
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172213_067_fid5670_cls1_raw1_c0844_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.2319064438343048
+        },
+        {
+          "file": "processed\\p4_fixed_roi_28_18\\val\\4\\p4__20260801_172213_350_fid5671_cls1_raw1_c0844_r0349.npy",
+          "gt": 4,
+          "raw": 1,
+          "deploy": 1,
+          "reg": 0.2596715986728668
+        }
+      ]
+    },
+    "old_val": {
+      "root": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed_dataset_v3_selected_test_keep",
+      "total": 486,
+      "raw_accuracy": 0.9897119341563786,
+      "deploy_accuracy": 0.9876543209876543,
+      "per_class_recall": [
+        0.9787234042553191,
+        1.0,
+        0.9883720930232558,
+        0.9852941176470589,
+        0.9696969696969697
+      ],
+      "raw_conf_mat": [
+        [
+          46,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          186,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          86,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          67,
+          0
+        ],
+        [
+          3,
+          0,
+          0,
+          0,
+          96
+        ]
+      ],
+      "deploy_conf_mat": [
+        [
+          46,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          186,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          85,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          67,
+          0
+        ],
+        [
+          3,
+          0,
+          0,
+          0,
+          96
+        ]
+      ],
+      "errors": [
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\0\\20260415072659445.npy",
+          "gt": 0,
+          "raw": 4,
+          "deploy": 4,
+          "reg": 0.00032833218574523926
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\2\\20260511074859073.npy",
+          "gt": 2,
+          "raw": 2,
+          "deploy": 1,
+          "reg": 0.1060284972190857
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\3\\20260511081550252.npy",
+          "gt": 3,
+          "raw": 2,
+          "deploy": 2,
+          "reg": 0.6364306211471558
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070503928.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.007976055145263672
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070534270.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.005016148090362549
+        },
+        {
+          "file": "processed_dataset_v3_selected_test_keep\\4\\20260520070550403.npy",
+          "gt": 4,
+          "raw": 0,
+          "deploy": 0,
+          "reg": 0.0029364824295043945
+        }
+      ]
+    }
+  }
+}

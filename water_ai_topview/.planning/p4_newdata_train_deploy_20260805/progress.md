@@ -1,0 +1,42 @@
+# Progress
+
+## 2026-08-05
+- Audited the aligned QDQ and confirmed all 49 activation quantizers are symmetric power-of-two INT8. Fixed the ESP-DL converter to preserve the previously omitted `Clip`/`Relu` activation boundaries and graph input quantization, then added a strict pre-export quantization audit.
+- Corrected PPQ graph evaluation reached `93.87%` P4 validation; proceeding to `.espdl` self-test before live deployment.
+- Recovered prior PC and P4 engineering context.
+- Confirmed PC Git branch is ahead one/behind one because local and API-created remote commits have equivalent intended content but different commit IDs.
+- Began audit of P4-specific training and deployment pipeline.
+- Verified local and remote Git trees are identical and COM25 is connected.
+- Identified a blocking preprocessing contract mismatch: current board Y offset is 18, while the new dataset plan says 22.
+- Resolved deployment geometry from the current P4 commit and viewer wrapper: the new captures were made against the deployed `(28,18)` contract; the older dataset folder name is stale metadata.
+- Added reproducible board-aligned P4 preprocessing/merge, supervised fine-tuning, and multi-set ONNX evaluation tools.
+- Built all P4 processed splits and the combined legacy+P4 training set.
+- Measured pre-training baselines on P4 validation and old validation; started supervised P4 fine-tuning.
+- First fine-tuning run proved the route can reach `95.26%` P4 validation while retaining `98.56%` old validation; corrected checkpoint selection before the definitive run.
+- Definitive float run selected epoch 14 at `96.66%` P4 validation and `98.77%` old validation; exported and checked the float ONNX.
+- Built balanced 500-image P4-train-only ESP-DL calibration data.
+- Converted and rejected the official clean PPQ candidate after severe validation accuracy loss; began P4-specific QAT.
+- First QAT training pass retained a valid epoch-3 checkpoint at `90.81%`; fixed a PyTorch 2.0 ONNX export API incompatibility and switched to export-only recovery.
+- Export-only recovery produced a valid 49-activation-Q QDQ model at `91.64%`; started a second QAT pass with frozen BN, class balancing, and lighter fixed-ROI augmentation.
+- Second QAT pass produced a selected QDQ model at `95.82%` P4 validation and `98.56%` old validation; began ESP-DL scale-preserving conversion.
+- Rejected the first QAT-v2 ESP-DL package due QAT/pre-QAT weight and node-name mismatch; added a same-checkpoint QAT-weight float repacker.
+- Corrected the repacker's export wrapper after confirming `StudentEvalWrapper` has no `forward()` and the QAT student itself already exposes the required two outputs.
+- Exported and evaluated the same-checkpoint float skeleton; its lower P4 score confirms final ESP-DL packaging must restore all learned QAT activation scales.
+- Converted and rejected activation-only and activation-plus-weight PPQ graphs (`71.31%` and `67.97%` P4 validation); began comparing current 24-boundary QDQ cleanup with the earlier 48-boundary deployable route.
+- Produced a mathematically equivalent 48-boundary pure-INT8 QDQ (`95.82%`), but its PPQ rebuild is still only `73.54%`; old-route PPQ control test scored `97.53%`, isolating the remaining issue to the new QAT/checkpoint-to-float weight representation.
+- Added a strict QDQ-parameter repacker to bake all quantized Conv/Gemm weights and biases into the PPQ float skeleton for the next equivalence test.
+- Baked-parameter PPQ improved to `92.20%` but half recall remained `81.0%`; added opt-in resumed dual-domain QAT so checkpoint selection requires both FakeQuant and float-domain validation to remain accurate.
+- Added a reproducible 8-epoch P4 dual-domain QAT runner using the selected v2 checkpoint, frozen observers/BN, light fixed-ROI augmentation, and no external-test access.
+- Completed dual-domain QAT and rejected it (`94.99%` QDQ, `91.64%` float-domain); moved to validate ESP-DL INT16 from the selected `96.66%` float model before spending another CPU training cycle.
+- Rejected ESP-PPQ INT16 (`75.49%`); added optional PPQ score export to quantify whether the strongest INT8 candidate's low/half boundary can be corrected without harming other classes.
+- Replayed all 10 exact board inputs through source QDQ and rebuilt PPQ: QDQ and PPQ each produce half on 9/10, while ESP-DL produces low on 10/10. Identified a separate firmware output-dequantization contract error (`reg` QDQ affine scale used instead of ESP-DL exponent `-8`).
+- Added an opt-in ESP-DL-aligned QAT configuration using symmetric INT8, zero-point 0, and power-of-two activation/weight scales, plus a dedicated P4 runner. Existing affine QAT remains the default for the ST route.
+- Stopped the first aligned-QAT schedule after epoch 11 (`81.89%`) because `8e-6` adapted too slowly. Preserved its frozen observer state and changed the runner to resume that exact quantization grid at `4e-5` with observers and BN frozen.
+- Froze the strongest INT8 deployment candidate and validation-selected low/half correction (`94.43%`, half recall `92.41%`, minimum class recall `90.91%`) before opening P4 external test.
+- Fixed ESP-DL QAT export completeness by mapping `Clip`/`Relu`, applying the input quantizer, and recomputing all 37 bias scales after weight-scale overrides.
+- Flashed the repaired diagnostic package; all embedded layer/output checks passed with `ESP_OK`, and two immediate live frames were correctly classified as half cup.
+- Generated the formal 350,832-byte ESP-DL package with final input/output self-test values, integrated it into the P4 project, and flashed it successfully.
+- Captured 30 diagnostic half-cup frames: board final/raw class was `2/2` for all 30; source QDQ replay matched raw class on `30/30` exact board INT8 inputs.
+- Rebuilt with input dump and startup self-test disabled, reflashed production firmware, and captured another 30 live frames. Final class was half cup for `30/30`; inference time was consistently about 146 ms.
+- Final PPQ metrics with board postprocessing: P4 val `93.59%`, P4 external `94.37%`, old ST val `98.77%`.
+- Evaluated the sealed P4 external test once (`91.83%`) and flashed the candidate; live half-cup acceptance failed (`30/30 class=3`, `raw=1`, `reg≈0.91`), so enabled embedded self-test and exact-input dump for root-cause isolation.
