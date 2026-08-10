@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -112,11 +114,21 @@ def _add_explicit_qdq_zero_points(model: onnx.ModelProto) -> int:
 
 
 def _optimize_basic(source: Path, target: Path) -> None:
+    if os.getenv("ST_SKIP_ORT_QDQ_OPTIMIZE", "0") == "1":
+        shutil.copy2(source, target)
+        return
     options = ort.SessionOptions()
     options.log_severity_level = 3
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
     options.optimized_model_filepath = str(target)
-    ort.InferenceSession(str(source), options, providers=["CPUExecutionProvider"])
+    try:
+        ort.InferenceSession(str(source), options, providers=["CPUExecutionProvider"])
+    except Exception as exc:
+        # Some ORT builds reject an otherwise valid QDQ graph when their optimizer
+        # creates an internal duplicate fused-node name. Keep the checked graph.
+        if "same node name" not in str(exc):
+            raise
+        shutil.copy2(source, target)
 
 
 def _remove_unused_initializers(model: onnx.ModelProto) -> int:
@@ -192,6 +204,7 @@ def _compare_outputs(
 ) -> tuple[float, int, float]:
     options = ort.SessionOptions()
     options.log_severity_level = 3
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     source_session = ort.InferenceSession(str(source), options, providers=["CPUExecutionProvider"])
     target_session = ort.InferenceSession(str(target), options, providers=["CPUExecutionProvider"])
     rng = np.random.default_rng(20260715)

@@ -1,0 +1,229 @@
+{
+  "contract": {
+    "name": "st_new_roi_x50_y-1_fill180_clahe_r100_v2",
+    "source_width": 320,
+    "source_height": 240,
+    "model_size": 224,
+    "pad_size": 320,
+    "roi_offset_x": 50,
+    "roi_offset_y": -1,
+    "source_roi_center_x": 210,
+    "source_roi_center_y": 119,
+    "mask_center_x": 112,
+    "mask_center_y": 112,
+    "mask_radius": 100,
+    "fill_value": 180,
+    "clahe_grid_x": 8,
+    "clahe_grid_y": 8,
+    "clahe_clip_limit": 2,
+    "input_scale": 0.00392156862745098
+  },
+  "selected_total": 1403,
+  "rejected_light500": 28,
+  "split_class_counts": {
+    "external_test": {
+      "0": 9,
+      "1": 104,
+      "2": 73,
+      "3": 73,
+      "4": 39
+    },
+    "train": {
+      "0": 24,
+      "1": 311,
+      "2": 216,
+      "3": 224,
+      "4": 124
+    },
+    "val": {
+      "0": 9,
+      "1": 70,
+      "2": 46,
+      "3": 55,
+      "4": 26
+    }
+  },
+  "split_light_counts": {
+    "external_test": {
+      "180": 90,
+      "320": 39,
+      "80": 44,
+      "-1": 125
+    },
+    "train": {
+      "80": 69,
+      "320": 78,
+      "180": 407,
+      "-1": 345
+    },
+    "val": {
+      "180": 86,
+      "80": 16,
+      "320": 29,
+      "-1": 75
+    }
+  },
+  "source_domain_train_counts": {
+    "legacy": {
+      "0": 194,
+      "1": 955,
+      "2": 622,
+      "3": 712,
+      "4": 437
+    },
+    "p4": {
+      "0": 145,
+      "1": 361,
+      "2": 379,
+      "3": 420,
+      "4": 425
+    },
+    "new": {
+      "0": 24,
+      "1": 167,
+      "2": 131,
+      "3": 132,
+      "4": 100
+    },
+    "extension": {
+      "0": 0,
+      "1": 144,
+      "2": 85,
+      "3": 92,
+      "4": 24
+    }
+  },
+  "segment_leakage": {},
+  "known_limitation": "Class 0 was captured in one short session; its holdout is segment-disjoint but not session-independent.",
+  "base_new_st": {
+    "contract": {
+      "name": "st_new_roi_x50_y-1_fill180_clahe_r100_v2",
+      "source_width": 320,
+      "source_height": 240,
+      "model_size": 224,
+      "pad_size": 320,
+      "roi_offset_x": 50,
+      "roi_offset_y": -1,
+      "source_roi_center_x": 210,
+      "source_roi_center_y": 119,
+      "mask_center_x": 112,
+      "mask_center_y": 112,
+      "mask_radius": 100,
+      "fill_value": 180,
+      "clahe_grid_x": 8,
+      "clahe_grid_y": 8,
+      "clahe_clip_limit": 2,
+      "input_scale": 0.00392156862745098
+    },
+    "selected_total": 858,
+    "rejected_light500": 28,
+    "split_class_counts": {
+      "external_test": {
+        "0": 9,
+        "1": 51,
+        "2": 41,
+        "3": 41,
+        "4": 31
+      },
+      "train": {
+        "0": 24,
+        "1": 167,
+        "2": 131,
+        "3": 132,
+        "4": 100
+      },
+      "val": {
+        "0": 9,
+        "1": 38,
+        "2": 30,
+        "3": 31,
+        "4": 23
+      }
+    },
+    "split_light_counts": {
+      "external_test": {
+        "180": 90,
+        "320": 39,
+        "80": 44
+      },
+      "train": {
+        "80": 69,
+        "320": 78,
+        "180": 407
+      },
+      "val": {
+        "180": 86,
+        "80": 16,
+        "320": 29
+      }
+    },
+    "source_domain_train_counts": {},
+    "segment_leakage": {},
+    "known_limitation": "Class 0 was captured in one short session; its holdout is segment-disjoint but not session-independent."
+  },
+  "cup_extension": {
+    "contract": {
+      "name": "st_new_roi_x50_y-1_fill180_clahe_r100_v2",
+      "source_width": 320,
+      "source_height": 240,
+      "model_size": 224,
+      "pad_size": 320,
+      "roi_offset_x": 50,
+      "roi_offset_y": -1,
+      "source_roi_center_x": 210,
+      "source_roi_center_y": 119,
+      "mask_center_x": 112,
+      "mask_center_y": 112,
+      "mask_radius": 100,
+      "fill_value": 180,
+      "clahe_grid_x": 8,
+      "clahe_grid_y": 8,
+      "clahe_clip_limit": 2,
+      "input_scale": 0.00392156862745098
+    },
+    "selected_total": 545,
+    "rejected_light500": 0,
+    "split_class_counts": {
+      "external_test": {
+        "0": 0,
+        "1": 53,
+        "2": 32,
+        "3": 32,
+        "4": 8
+      },
+      "train": {
+        "0": 0,
+        "1": 144,
+        "2": 85,
+        "3": 92,
+        "4": 24
+      },
+      "val": {
+        "0": 0,
+        "1": 32,
+        "2": 16,
+        "3": 24,
+        "4": 3
+      }
+    },
+    "split_light_counts": {
+      "external_test": {
+        "-1": 125
+      },
+      "train": {
+        "-1": 345
+      },
+      "val": {
+        "-1": 75
+      }
+    },
+    "source_domain_train_counts": {},
+    "segment_leakage": {},
+    "known_limitation": "Class 0 was captured in one short session; its holdout is segment-disjoint but not session-independent."
+  },
+  "visual_gate": {
+    "status": "pending_manual_inspection",
+    "three_domain_contact_sheet": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\eval_reports\\st_new_roi_x50_y-1\\preprocess_final_three_domains.png",
+    "new_st_stage_sheet": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\eval_reports\\st_new_roi_x50_y-1\\preprocess_new_st_stages.png"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "model_id": "waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v4c_cupmix_live_empty",
+  "date": "2026-08-10",
+  "class_ids": {
+    "0": "no_cup",
+    "1": "low_or_empty",
+    "2": "half",
+    "3": "full",
+    "4": "abnormal"
+  },
+  "preprocess": {
+    "source": "OV2640 SVGA view to 320x240 JPEG",
+    "roi_offset_x": 50,
+    "roi_offset_y": -1,
+    "fill": 180,
+    "clahe_grid": [8, 8],
+    "clahe_clip_limit": 2,
+    "crop": [224, 224],
+    "mask_center": [112, 112],
+    "mask_radius": 100,
+    "input": "int8(gray-128)"
+  },
+  "postprocess": {
+    "low_half_split": 0.47,
+    "half_full_split": 0.665,
+    "raw_half_keep_reg": 0.47,
+    "raw_full_keep_reg": 0.665,
+    "production_consecutive_frames": 3
+  },
+  "accuracy_percent": {
+    "live_empty_temporal_val": 95.0,
+    "new_st_val": 95.42,
+    "new_st_external": 95.38,
+    "new_cups_val": 88.0,
+    "new_cups_external": 93.6,
+    "legacy_st": 96.3,
+    "p4_val": 94.43,
+    "p4_external": 93.52
+  },
+  "cube_ai": {
+    "version": "10.2.0",
+    "macc": 16479543,
+    "weights_bytes": 182008,
+    "activations_bytes": 138352,
+    "logits_scale": 0.103576131,
+    "logits_zero_point": 6,
+    "regression_scale": 0.003226662,
+    "regression_zero_point": -128,
+    "host_onnx_class_agreement_percent": 100.0,
+    "host_onnx_rmse": 0.0
+  },
+  "artifacts": {
+    "pure_int8_onnx_sha256": "769AA1C1B2183EE1529C3B0BAAAB8C5B6CCB9E0D441E0305EA446FEF4C5918A4",
+    "qat_checkpoint_sha256": "296C474EB2E718AD9D528EE5FAD2F15833CB457545325B92F61C3D0D9F46A967",
+    "firmware_hex_sha256": "E957539E3974FB1C564928CEBD233272519CFAD397E9DD0F15EB5B9BCE612498"
+  }
+}

@@ -1,0 +1,58 @@
+Train root: processed\st_multidomain_roi_x50_y-1_qat_train_live
+Val root:   processed\st_multidomain_roi_x50_y-1_qat_val_live
+Train counts: [910, 1102, 1022, 1022, 1022]
+Val counts:   [85, 373, 211, 210, 212]
+Class weights: [1.0, 1.0, 1.0, 1.0, 1.0]
+Init ckpt:    workspace\best_waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v3_cupmix_float.pth
+Teacher ckpt: workspace\best_waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v3_cupmix_float.pth
+QAT ckpt:     workspace\best_waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v4c_cupmix_live_empty_qat.pth
+QAT onnx:     workspace\waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v4c_cupmix_live_empty_qat_st_compatible.onnx
+QAT config: epochs=6 batch=16 lr=2.00e-06 wd=1.00e-05 temp=2.00 kd_w=0.200 reg_w=0.150 reg_kd_w=0.050 selection=safety class_balance_power=0.00 float_domain_w=0.000 espdl_aligned=False pow2_round=ceil
+Freeze schedule: observer_warmup=2 freeze_bn_epoch=3 early_stop_patience=3 early_stop_min_epoch=3
+Resumed QAT state: workspace\best_waterlevel_st_roi_x50_y-1_fill180_clahe_r100_v3_cupmix_qat.pth
+Epoch 001/6 | train_loss=0.2314 ce=0.2123 kl=0.0217 reg=0.0099 reg_kd=0.0070 | val_loss=0.2154 raw_acc=0.9368 deploy_acc=0.9368 | stop_err(fc=37 fs=17) | deploy_recalls[h=0.820 f=0.957 a=0.976] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 0, 1, 1]
+  1: [0, 358, 12, 2, 1]
+  2: [0, 31, 173, 6, 1]
+  3: [0, 1, 8, 201, 0]
+  4: [4, 1, 0, 0, 207]
+Epoch 002/6 | train_loss=0.2225 ce=0.2050 kl=0.0195 reg=0.0097 reg_kd=0.0070 | val_loss=0.1897 raw_acc=0.9487 deploy_acc=0.9468 | stop_err(fc=31 fs=14) | deploy_recalls[h=0.839 f=0.986 a=0.967] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 0, 1, 1]
+  1: [0, 361, 7, 3, 2]
+  2: [0, 25, 177, 8, 1]
+  3: [0, 0, 3, 207, 0]
+  4: [3, 3, 1, 0, 205]
+Epoch 003/6 | train_loss=0.2312 ce=0.2113 kl=0.0227 reg=0.0094 reg_kd=0.0068 | val_loss=0.1819 raw_acc=0.9542 deploy_acc=0.9459 | stop_err(fc=30 fs=15) | deploy_recalls[h=0.834 f=0.986 a=0.972] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 1, 0, 1]
+  1: [0, 360, 9, 2, 2]
+  2: [0, 25, 176, 9, 1]
+  3: [0, 0, 3, 207, 0]
+  4: [3, 2, 1, 0, 206]
+Epoch 004/6 | train_loss=0.2282 ce=0.2093 kl=0.0215 reg=0.0090 reg_kd=0.0066 | val_loss=0.1825 raw_acc=0.9523 deploy_acc=0.9468 | stop_err(fc=27 fs=18) | deploy_recalls[h=0.858 f=0.976 a=0.976] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 1, 0, 1]
+  1: [0, 357, 10, 3, 3]
+  2: [0, 22, 181, 7, 1]
+  3: [0, 0, 5, 205, 0]
+  4: [3, 2, 0, 0, 207]
+Epoch 005/6 | train_loss=0.2256 ce=0.2070 kl=0.0211 reg=0.0090 reg_kd=0.0067 | val_loss=0.1826 raw_acc=0.9542 deploy_acc=0.9496 | stop_err(fc=29 fs=12) | deploy_recalls[h=0.848 f=0.976 a=0.972] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 1, 0, 1]
+  1: [0, 363, 7, 2, 1]
+  2: [0, 23, 179, 8, 1]
+  3: [0, 0, 5, 205, 0]
+  4: [4, 2, 0, 0, 206]
+Epoch 006/6 | train_loss=0.2207 ce=0.2038 kl=0.0189 reg=0.0092 reg_kd=0.0065 | val_loss=0.1930 raw_acc=0.9514 deploy_acc=0.9468 | stop_err(fc=29 fs=15) | deploy_recalls[h=0.853 f=0.967 a=0.976] | observers=off | bn=frozen
+conf_mat rows=true cols=pred
+  0: [83, 0, 1, 0, 1]
+  1: [0, 360, 9, 3, 1]
+  2: [0, 24, 180, 6, 1]
+  3: [0, 0, 7, 203, 0]
+  4: [3, 2, 0, 0, 207]
+============= Diagnostic Run torch.onnx.export version 2.0.1+cu118 =============
+verbose: False, log level: Level.ERROR
+======================= 0 NONE 0 NOTE 0 WARNING 0 ERROR ========================
+

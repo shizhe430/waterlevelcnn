@@ -1,0 +1,744 @@
+{
+  "contract": {
+    "name": "st_new_roi_x50_y-1_fill180_clahe_r100_v2",
+    "source_width": 320,
+    "source_height": 240,
+    "model_size": 224,
+    "pad_size": 320,
+    "roi_offset_x": 50,
+    "roi_offset_y": -1,
+    "source_roi_center_x": 210,
+    "source_roi_center_y": 119,
+    "mask_center_x": 112,
+    "mask_center_y": 112,
+    "mask_radius": 100,
+    "fill_value": 180,
+    "clahe_grid_x": 8,
+    "clahe_grid_y": 8,
+    "clahe_clip_limit": 2,
+    "input_scale": 0.00392156862745098
+  },
+  "split_policy": "first 80 train, final 40 temporal validation; future post-deployment frames remain external",
+  "records": [
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001738.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001738.npy",
+      "split": "train",
+      "sha256": "807d4e93ff6e7ec8931e9d70ee6373426cdb3ff5623d7b87828c7900d94589f9"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001739.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001739.npy",
+      "split": "train",
+      "sha256": "b0d347d0e41c2cff5bd88004355843f019c2cb3472caa2c91da5868177c5e214"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001740.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001740.npy",
+      "split": "train",
+      "sha256": "81da8356f74d64618f26385e325da21ec5dab5b73b5a42a0916f372fc0f69d1c"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001741.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001741.npy",
+      "split": "train",
+      "sha256": "b25089409eba7e79361b5022627298bc813abdf065b82351c8404fc94ad4f529"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001742.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001742.npy",
+      "split": "train",
+      "sha256": "31dc92025707f59438c0c3904bc9ef08feb9850686f11f21051a50db0d9142f6"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001743.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001743.npy",
+      "split": "train",
+      "sha256": "5467d43b8e8d19386feb9c9bccc15bbd91392738f917d79e91b65a0a382c99d3"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001744.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001744.npy",
+      "split": "train",
+      "sha256": "6cfe0685115ec2050feb1d035d1dea3f1a546dc0d9ecb89a79925d43bc3f29f2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001745.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001745.npy",
+      "split": "train",
+      "sha256": "1f75a61b6b090355c09246f24f86cc52aedef5f663ef75b0ff42e7bb0fa69765"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001746.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001746.npy",
+      "split": "train",
+      "sha256": "201625728eee088031ad040c56b1df59392a653f1bd24c0f979d0e2d4097c99e"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001747.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001747.npy",
+      "split": "train",
+      "sha256": "8c5c1c7a141f6ebcd164ce970f9af95ea360b09a2e593b89542eaa969bf01c53"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001748.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001748.npy",
+      "split": "train",
+      "sha256": "552569605b092a557c7d4ddd83fdaee94e298380c8d54727a26f33d556fb2558"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001749.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001749.npy",
+      "split": "train",
+      "sha256": "8a3695569c879531d55cf1a5741264a52435e3cea1ac24ee2464f7badcca867f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001750.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001750.npy",
+      "split": "train",
+      "sha256": "53c538ec7aba79c4e8a7f205245269d6e45109ad9669656600b6c43f9e0b80ee"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001751.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001751.npy",
+      "split": "train",
+      "sha256": "042183f7d7a7e4cef4cae5356b0c0d1fe46a64214730b4533eaa06eb59ec4fb5"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001752.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001752.npy",
+      "split": "train",
+      "sha256": "d1847cd74f99a2d1632cc790b6a20c3cb1a4964ca8da38d126fd0bf507150222"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001753.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001753.npy",
+      "split": "train",
+      "sha256": "8d6a552f98a16dfdb550ca7d75a67719f8ae6a15db044c3273e02a17e70b4a13"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001754.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001754.npy",
+      "split": "train",
+      "sha256": "1ea5e9cf17bee4a5f9f5496ebca495ff745fda195ad3fa7308febbc71a80cdb2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001755.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001755.npy",
+      "split": "train",
+      "sha256": "99059e464f47de74d779d68dd671175fbbb6c199f9dff2c99464791faca94776"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001756.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001756.npy",
+      "split": "train",
+      "sha256": "8763dfaafd9298f67a5fa6936b7162c76cef7a425807882ac75950f5d922a2e8"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001757.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001757.npy",
+      "split": "train",
+      "sha256": "5696af96c29adefb032628178dae77c77c3e84efcc95420926ff8ec0bb185f82"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001758.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001758.npy",
+      "split": "train",
+      "sha256": "402b075e8776ebe348906a384dec7220745ecfd1d1aa2480fa54e038bf3c260a"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001759.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001759.npy",
+      "split": "train",
+      "sha256": "1515c94976e7d0cf18ba07d48c26e1d93d80f8d101a0f5c2d2a5990e5d713b2a"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001760.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001760.npy",
+      "split": "train",
+      "sha256": "4cfb14a2048d1e5e5f157de38c68f7ca5dff9ccb075601a532427250b5d45e5a"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001761.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001761.npy",
+      "split": "train",
+      "sha256": "320a3eabd0680b72e33c595cf9162e13c5b34a8a6018f5c2b5d00ef943d413f2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001762.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001762.npy",
+      "split": "train",
+      "sha256": "d6858a4fc70bdfc8ebb12a38df5a17c9bf3617ee4e5a7547b85a0507052b1310"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001763.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001763.npy",
+      "split": "train",
+      "sha256": "8e7d4572efbe232dd5eb9d40faba7e1c0262b19a21c966f49557fc7feb7bae90"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001764.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001764.npy",
+      "split": "train",
+      "sha256": "238d17ed5de74d6573c644e0c31bea1bb40d009b8ed60c527d43e7a0a3819908"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001765.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001765.npy",
+      "split": "train",
+      "sha256": "d513bcb7af381c53423dd7788be5a6f1c262215d1c4645d72eb7ad69d1f328ed"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001766.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001766.npy",
+      "split": "train",
+      "sha256": "a6806327f38bccc6d6365d2b5ba0023d6a789b9c6a120e72b339c8a35e572b97"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001767.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001767.npy",
+      "split": "train",
+      "sha256": "3396bf014a552a209ca1e6e2d1eac33dfa99c321d63026a14bab8864f82da130"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001768.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001768.npy",
+      "split": "train",
+      "sha256": "c2f774b57773cfdfb79c3ac56fcc9806817127bd04e9d20f47b2a3961e371ea7"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001769.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001769.npy",
+      "split": "train",
+      "sha256": "828da6e5685b3427bedcc0d60a537d577ae737bc3654a6d672cc35a60b6e56bb"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001770.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001770.npy",
+      "split": "train",
+      "sha256": "6c03059f8aa47cb6222c5c388af6468b2c15ce2f1ded270d88cb05a50ea7d892"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001771.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001771.npy",
+      "split": "train",
+      "sha256": "550addc3a50c66f2d943eccfac84dea8a7c7d67f7688ec1ec704104886b84a0f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001772.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001772.npy",
+      "split": "train",
+      "sha256": "d508e4dcb1b930cd7002709781627c8a7458596784aed54f5e3a548a34935547"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001773.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001773.npy",
+      "split": "train",
+      "sha256": "3a2113dd7617b4297caac498454f6ea5745ca089a115ff54bf6a365d0791cb0e"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001774.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001774.npy",
+      "split": "train",
+      "sha256": "d374513a5a2579ac8ee6d5169315b13e9f4af31756ccd39e1a95dbfbd7db38bb"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001775.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001775.npy",
+      "split": "train",
+      "sha256": "c5b8e8a2979de19f85b0b7934292dba0af4e26948d7c50f2da2f2dd886163f76"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001776.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001776.npy",
+      "split": "train",
+      "sha256": "f9e6e2e91e229bffc1bb00095d0ac888b80847388c25327d429ed8532a446d4d"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001777.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001777.npy",
+      "split": "train",
+      "sha256": "27bd570427425a1e576be1985262a9c39ffc87a43a845efc0659c1d7cf6f20e1"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001778.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001778.npy",
+      "split": "train",
+      "sha256": "9a667cc8c1dbd5b2851f68cce81ffce84ea217766c1cf93ea586bff608f767f4"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001779.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001779.npy",
+      "split": "train",
+      "sha256": "d144949fd601df43ab4f138dc8cf63884f3e119a4a8231c7a7c0ed873a5082f6"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001780.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001780.npy",
+      "split": "train",
+      "sha256": "761d64dac218adebb1f12191320d2f2ef76297dbf5bdbd22ea89fc80ce10b511"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001781.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001781.npy",
+      "split": "train",
+      "sha256": "324bf5c9016c0008da203d07ac18c5e91bb523c595d862ead3ff912ab5d215a7"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001782.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001782.npy",
+      "split": "train",
+      "sha256": "0e156ef3847e23036946e273b117a68aba67fee3cedef0bdbf3e6ca07fced1d2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001783.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001783.npy",
+      "split": "train",
+      "sha256": "6768db469b213bbe1b4fa7aef701c59f9d5be838509c477da9a790633b8eebf0"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001784.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001784.npy",
+      "split": "train",
+      "sha256": "4e783b89b50eda1848f0393f52c808e79568b1717f5542235641207fe2a0d8e3"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001785.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001785.npy",
+      "split": "train",
+      "sha256": "232ba9bd067e766d3bad988dbe1446d273c79616aeb48ae77e6516447e3320af"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001786.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001786.npy",
+      "split": "train",
+      "sha256": "762757604469625a21c72095f4f6a42b73c008d39bd1f9d8e0c49104d047e58b"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001787.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001787.npy",
+      "split": "train",
+      "sha256": "9a96fa4761bc25c19c54a659f72e5efa9f13bb656a5789be1d4ef96a3509c10a"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001788.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001788.npy",
+      "split": "train",
+      "sha256": "22d429116df344a90fe4b460cca5e4e9eefd58d0e0d0afbbef4c668312c7f13f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001789.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001789.npy",
+      "split": "train",
+      "sha256": "e0731e1636bc37dede978d301b2c137d8219079595b3988f88524d4e19be1a58"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001790.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001790.npy",
+      "split": "train",
+      "sha256": "16afd5c7e2b5bf2b50caf7ce14e9f7635007a45ba16c57f28018b52e9c8bbff3"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001791.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001791.npy",
+      "split": "train",
+      "sha256": "71cf44e4d4afcdaa33d0893d38e044d9054db4e8c6d4ecdbf54de648ba0c8084"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001792.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001792.npy",
+      "split": "train",
+      "sha256": "958ceda4cddf7e6f057b437d3cfcc9b4c93a27eb983125d72ae5e6d4ca0b5290"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001793.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001793.npy",
+      "split": "train",
+      "sha256": "c9d3d1d4edd05157e3c3d21589f21ad796c5f3b83074dc6881fd5c24cf1abca9"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001794.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001794.npy",
+      "split": "train",
+      "sha256": "bb6c7b2c7b580c7c6f96a61418331bac20bad96d91e596ced571e1fde20a47e7"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001795.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001795.npy",
+      "split": "train",
+      "sha256": "8c310179b1a3735cadd2f6982d4f37e6afa185c094f44e483460bedf5dff8f7e"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001796.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001796.npy",
+      "split": "train",
+      "sha256": "7cdd9d94429593d8334413f1eb16ece1bd1ff3ee241583b6693a0e895fd27502"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001797.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001797.npy",
+      "split": "train",
+      "sha256": "e1108d47c65f1c9283a0e4b70721a18c20cf6c603697a53c08760b83bf7abba3"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001798.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001798.npy",
+      "split": "train",
+      "sha256": "7b51e03f189f52ddf0fd0db5bde4f28907138172ef3d57d3a7886a5225e8e769"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001799.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001799.npy",
+      "split": "train",
+      "sha256": "4d4bd8da06d3ce5cd1a9f2c126336708321cc74f7241e3c48cfd3e5a37041ceb"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001800.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001800.npy",
+      "split": "train",
+      "sha256": "03213c97b3e50421ec8ce56e767f72fd4ef17fb678625e444257978534bc3976"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001801.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001801.npy",
+      "split": "train",
+      "sha256": "ed347c5a521b956f144d81c655c12d57c401ca2c631405ba7dbf86f05c0cd6e2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001802.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001802.npy",
+      "split": "train",
+      "sha256": "95b6be007201b9519ce5532971efa2096a9131bb1b0c7e20fd4a89884ee0a4ea"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001803.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001803.npy",
+      "split": "train",
+      "sha256": "3e2a41e93a6142a66b04434c21d0cb0af874bdd3c4deb393c3c99d65b098d5a2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001804.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001804.npy",
+      "split": "train",
+      "sha256": "637399bf0b71ccb9d25fc1454f951ccbf5d450d43174a39f31f7536aa9864828"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001805.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001805.npy",
+      "split": "train",
+      "sha256": "689a1d9959a4a89723517331f1430b824fa2353bc91234d1c820234c4c6e6927"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001806.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001806.npy",
+      "split": "train",
+      "sha256": "110c76427d38e0a191618ca55aa798223bbc418b950c3b7fcd8ba72dd8506398"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001807.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001807.npy",
+      "split": "train",
+      "sha256": "4e3b54ea9d5e948ee7a1c807afd525e4cad4eb702a043cce569b52963866e489"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001808.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001808.npy",
+      "split": "train",
+      "sha256": "0f2845b67695852de36cad80e96f62c5698b0c78a7f2331f612ca0eb396600bb"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001809.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001809.npy",
+      "split": "train",
+      "sha256": "6f6a393f4a4235d2139a41cc6712274138f49471b9efacf79f0229e63b4fa23d"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001810.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001810.npy",
+      "split": "train",
+      "sha256": "2300e9b6d61bb08d353d8dcb9d7dc585970c57c8b52398acb0549966f7973c51"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001811.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001811.npy",
+      "split": "train",
+      "sha256": "cddf308c41a65572a5fb54e484ebe8c61e3c45d867eb702d61db07897871545e"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001812.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001812.npy",
+      "split": "train",
+      "sha256": "aac54ccefbc3c02d27a82a32002b2e4a5127150046fc7bf0a89b2fbf540b650d"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001813.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001813.npy",
+      "split": "train",
+      "sha256": "adc36e0f8f0e38c3203ece082ff6554d20015928a2ee614253de72e2e101d358"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001814.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001814.npy",
+      "split": "train",
+      "sha256": "d743bf13bd9ebbee9ef2f9c8deb793d7c996da2fc6c4c1dd5e122470163cdcf2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001815.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001815.npy",
+      "split": "train",
+      "sha256": "0b2ad68e759769c05972d405ab1d00a1d68043ceb5e499ab8e284aefc8b66753"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001816.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001816.npy",
+      "split": "train",
+      "sha256": "03436a76b9ee643315c3f4311f79c82e043ad6433f603d548aa26d27b0469648"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001817.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\train\\1\\20260810_live_empty_fid001817.npy",
+      "split": "train",
+      "sha256": "40035c27c0f56e78fba1f64fc8f359c34ad7d170a1c194d97168d3747e6837da"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001818.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001818.npy",
+      "split": "val",
+      "sha256": "f1a2ba8827ebc6dcdf7c6b8a9694ac8a485b1e8d5ad5ae88b0600ea22d74e0dd"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001819.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001819.npy",
+      "split": "val",
+      "sha256": "d8a22abde76f261fdbf59c1db1a92170bf23633d87055dbe16b8a95bcd681a5d"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001820.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001820.npy",
+      "split": "val",
+      "sha256": "fde0aceab38cdde968b7df1771cb98c12f3fe2b8567a7c0cc7706368e5f13945"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001821.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001821.npy",
+      "split": "val",
+      "sha256": "1b4f72ddf6026b26c060756a677f81e997b4e50198c281a828a1252f67b06016"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001822.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001822.npy",
+      "split": "val",
+      "sha256": "3b4e62dd7d8b9a77f466718e21d7d80ed9ca30f6fd0578efa1fe035c619810e1"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001823.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001823.npy",
+      "split": "val",
+      "sha256": "cd0ae4cf315887530d1d2ebaf6ea807b78d8e83861ff9bd0020a5646b797538a"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001824.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001824.npy",
+      "split": "val",
+      "sha256": "ee48ee1b475f651fdf696bdb62e1a08af3cdf2b6b6d6b7f92812b93ef4192d49"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001825.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001825.npy",
+      "split": "val",
+      "sha256": "d107e2786567072c0b3d8404aa8d17d8b7731d6714a6d85a1a39c5e2199ed5f1"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001826.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001826.npy",
+      "split": "val",
+      "sha256": "23d0790849597e3a4d5082b5307c007143df5a40018ea25c8aa2ee6dee61f471"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001827.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001827.npy",
+      "split": "val",
+      "sha256": "19fd2860f4c38e67de0fe322b9c9838e892af6aaea8062776f2ded5cc72f9752"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001828.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001828.npy",
+      "split": "val",
+      "sha256": "93c7d119614c3ad0633512e2603001dabc0e836e7c4239c85ead6d9e86606244"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001829.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001829.npy",
+      "split": "val",
+      "sha256": "2aa0c19503e014598dcd9dcb9460bf0d6f551fadd4595144040a4c5fa1a1d6c9"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001830.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001830.npy",
+      "split": "val",
+      "sha256": "86432f9f5979d5fdcc7913329a6ec52ba6687353b5303f340571cd2a85ae33d1"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001831.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001831.npy",
+      "split": "val",
+      "sha256": "aa4e06e1cf647a2b43795b64b985311b147a44392b18fc02e5b99d7a6c044f0b"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001832.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001832.npy",
+      "split": "val",
+      "sha256": "33eb4face2950e97b9a31cefa2cc2481b5b341816810c5a9b72d0ed9e984e657"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001833.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001833.npy",
+      "split": "val",
+      "sha256": "07ed910be4500d7314a1ab481175252fce50d5278f9bc60b96b780df507acee9"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001834.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001834.npy",
+      "split": "val",
+      "sha256": "24884b51d0576c66fff6d903dd676f52a6d9f04770545672150ce43fa771cf65"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001835.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001835.npy",
+      "split": "val",
+      "sha256": "c22f234bd1fe15974d12c9033a1a9f2b786d57a9ee3ffa162582c68b38cd1723"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001836.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001836.npy",
+      "split": "val",
+      "sha256": "822f37305c9c77630170b3b44c4f402a54d7a63ca0c1120a1b93c8a414c739f4"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001837.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001837.npy",
+      "split": "val",
+      "sha256": "f44fefcc15271985fe8f330e723bbc1a5c98e9a40fba92d4895a1d299d7a7ba5"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001838.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001838.npy",
+      "split": "val",
+      "sha256": "a92be88427909690699b67ae1598912eb5c664915acf38cbfd50a2026462493f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001839.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001839.npy",
+      "split": "val",
+      "sha256": "5c251a8f38edac6a73bc1e22106818514e6f0b8207a96d037c6d6fa2dae08712"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001840.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001840.npy",
+      "split": "val",
+      "sha256": "0532b37ef4747231f8cda9b81fdeae1b8c8a1f3a4d4f27987bdbfe5802c8c151"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001841.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001841.npy",
+      "split": "val",
+      "sha256": "4c480a1dcc7477f3a9671fc3cc6c5c901e8c0333afd9ba535b26863e93a0a01f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001842.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001842.npy",
+      "split": "val",
+      "sha256": "4c9d72a417f7bc735db8ecac1423a7447efa4ceb5a00f1e9549d9749eeb78ea8"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001843.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001843.npy",
+      "split": "val",
+      "sha256": "53e891b86c8ccb8e748d0dbe67045d947d84e330d8c543c956bee6c08f3a2a9c"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001844.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001844.npy",
+      "split": "val",
+      "sha256": "1435e0fa4b27679bb8944c59cf32e5cdcdc286240473fca0173a55f097ce5963"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001845.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001845.npy",
+      "split": "val",
+      "sha256": "1d9818046eda1d200241a35302574ce2c3dac3b659ee873e631a0d0c5cbc623e"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001846.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001846.npy",
+      "split": "val",
+      "sha256": "0de538be6e5336eeed85f9cd8e8bcce6b55c279745ec38d810d1d9bcc26eedf2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001847.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001847.npy",
+      "split": "val",
+      "sha256": "49ffe8d09fcaa9aab54554653761883ecf793dcd817407914266dcc3182f3fb2"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001848.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001848.npy",
+      "split": "val",
+      "sha256": "ed3d983995db37b9f2c7bfe43be6aba9781b30ee86f274be1454c4b600e0d4a3"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001849.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001849.npy",
+      "split": "val",
+      "sha256": "86581cdb96feb8aeb4c0f8a4d47ddf3c0b97271bf6074ce5a24d18a3876b0561"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001850.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001850.npy",
+      "split": "val",
+      "sha256": "34c5f9a3e78db2779a5e927be7c79de5fbbd0c12d2c018fc8ff45a63e87a7f8d"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001851.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001851.npy",
+      "split": "val",
+      "sha256": "53b638b1fd2b664d608f75b0406bfd5e0b385d81d28a34a3d711f400d4143215"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001852.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001852.npy",
+      "split": "val",
+      "sha256": "c55ca0d26ffb6f662205c463af5203c7b12b220a561d1f04c70910df7096469f"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001853.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001853.npy",
+      "split": "val",
+      "sha256": "22612036e4c4f6ff99da91d15ed472e025e0839c9145666f9791c75e330f7347"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001854.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001854.npy",
+      "split": "val",
+      "sha256": "43cf3aefa1ecb4f4503bef604f94b710d1d6b84b1ce5368fe16e74ebffa8aef9"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001855.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001855.npy",
+      "split": "val",
+      "sha256": "76a0dcd081b49869fc5a3bbd0d07f3d9023944191c8ad932f39bcf4ff7766daf"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001856.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001856.npy",
+      "split": "val",
+      "sha256": "f7c4c4357248874433265fd7aa28069f8329314bff5f5f4b7888e0b61e26ccb1"
+    },
+    {
+      "source": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\dataset_sources\\st_live_empty_hardset_20260810\\label_1_low\\20260810_live_empty_fid001857.jpg",
+      "output": "C:\\Users\\heshizhe\\Desktop\\cnntry\\water_ai_topview\\processed\\st_live_empty_hardset_20260810\\val\\1\\20260810_live_empty_fid001857.npy",
+      "split": "val",
+      "sha256": "69fd0ec8fde8b9a81e1b11a2410e86334dfe57908aecaa23566e9307c74d37c2"
+    }
+  ]
+}

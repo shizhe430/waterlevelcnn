@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\Users\heshizhe\Desktop\cnntry\water_ai_topview\train_qat_v3_w05_origline_plus_newdata.py", line 921, in <module>
+    main()
+  File "C:\Users\heshizhe\Desktop\cnntry\water_ai_topview\train_qat_v3_w05_origline_plus_newdata.py", line 900, in main
+    op_types = export_qdq_onnx(student, QAT_ONNX)
+  File "C:\Users\heshizhe\Desktop\cnntry\water_ai_topview\train_qat_v3_w05_origline_plus_newdata.py", line 613, in export_qdq_onnx
+    cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
+  File "C:\Users\heshizhe\Desktop\cnntry\water_ai_topview\clean_qat_qdq_for_st.py", line 297, in clean_qat_qdq_for_st
+    raise ValueError(
+ValueError: Graph cleanup changed decisions or exceeded one output quantization step: max_abs_error=0.82860899 allowed=0.10461289 argmax_mismatches=0 max_reg_error=0

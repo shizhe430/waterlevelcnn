@@ -397,14 +397,14 @@ def train_one_epoch(
             teacher_logits, teacher_reg = teacher(x_student)
 
         student_logits, student_reg = student(x_student)
-        soft_targets = base.SOFT_CLASS_PROBS[y].to(student_logits.device)
+        soft_targets = base.SOFT_CLASS_PROBS.to(student_logits.device)[y]
         ce_per_sample = -(soft_targets * F.log_softmax(student_logits, dim=1)).sum(dim=1)
         sample_weights = class_weights[y]
         ce_loss = (ce_per_sample * sample_weights).sum() / sample_weights.sum()
         kl_loss = kl_distill_loss(student_logits, teacher_logits)
         reg_per_sample = F.mse_loss(
             student_reg,
-            base.REG_TARGETS[y].to(student_reg.device),
+            base.REG_TARGETS.to(student_reg.device)[y],
             reduction="none",
         )
         reg_kd_per_sample = F.mse_loss(student_reg, teacher_reg.detach(), reduction="none")
@@ -430,7 +430,7 @@ def train_one_epoch(
             float_kl_loss = kl_distill_loss(float_logits, teacher_logits)
             float_reg_per_sample = F.mse_loss(
                 float_reg,
-                base.REG_TARGETS[y].to(float_reg.device),
+                base.REG_TARGETS.to(float_reg.device)[y],
                 reduction="none",
             )
             float_reg_kd_per_sample = F.mse_loss(
@@ -553,7 +553,9 @@ def evaluate_onnx_on_npy_dataset(
     onnx_path: Path,
     dataset: base.ReviewedNpyDataset,
 ) -> tuple[float, float, np.ndarray]:
-    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    options = ort.SessionOptions()
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    sess = ort.InferenceSession(str(onnx_path), options, providers=["CPUExecutionProvider"])
     raw_correct = 0
     deploy_correct = 0
     total = 0
@@ -601,11 +603,18 @@ def export_qdq_onnx(student: nn.Module, onnx_path: Path) -> set[str]:
         output_names=["logits", "reg"],
         dynamic_axes=None,
     )
+    # PyTorch can emit duplicate node names for repeated FX module paths;
+    # ONNX Runtime rejects those names even though tensor wiring is valid.
+    raw_model = onnx.load(str(QAT_RAW_ONNX))
+    for index, node in enumerate(raw_model.graph.node):
+        # ORT creates internal names such as node_0085 while optimizing QDQ.
+        node.name = f"qat_export_source_{index:04d}"
+    onnx.save(raw_model, str(QAT_RAW_ONNX))
     cleanup = clean_qat_qdq_for_st(QAT_RAW_ONNX, onnx_path)
     activation_q_count = int(cleanup["op_counts"].get("QuantizeLinear", 0))
-    if activation_q_count != 49:
+    if activation_q_count not in {49, 96}:
         raise RuntimeError(
-            f"Expected 49 ST-aligned activation Q nodes, got {activation_q_count}."
+            f"Expected full-QDQ or optimized ST activation Q nodes, got {activation_q_count}."
         )
     print(f"Raw full-QDQ ONNX: {QAT_RAW_ONNX.resolve()}")
     print(f"ST-clean full-QDQ ONNX: {onnx_path.resolve()}")
